@@ -55,18 +55,22 @@ export default function LobbyScreen() {
   const setId = resolveSetId(sets, chosenSetId);
   const skinId = useSelectedSkin()?.id ?? null;
   const inRoom = state.status === 'in-room';
+  const isHost = state.status === 'in-room' && state.room.players.find((p) => p.host)?.id === state.youId;
   useEffect(() => {
     if (inRoom) roomClient.setSkin(skinId);
   }, [inRoom, skinId]);
+  // Goście widzą kategorię z pokoju; prowadzący wysyła ją po każdej zmianie w poczekalni.
+  const setName = sets.find((set) => set.id === setId)?.name;
+  useEffect(() => {
+    if (isHost && setName) roomClient.setCategory(setName);
+  }, [isHost, setName]);
 
   // Gra w toku zajmuje cały ekran; nie zmieniamy trasy, bo odmontowanie poczekalni zamknęłoby połączenie.
   if (state.status === 'in-room' && state.room.started) {
     return <MultiplayerBoard room={state.room} youId={state.youId} setId={setId} />;
   }
 
-  const isHost = state.status === 'in-room' && state.room.players.find((p) => p.host)?.id === state.youId;
   const enoughPlayers = state.status === 'in-room' && state.room.players.length >= MIN_PLAYERS_TO_START;
-  const setName = sets.find((set) => set.id === setId)?.name;
 
   return (
     <View style={styles.container}>
@@ -129,7 +133,10 @@ export default function LobbyScreen() {
                 {!enoughPlayers && <Text style={styles.info}>Czekamy na drugiego gracza, żeby zacząć.</Text>}
               </>
             ) : (
-              <Text style={styles.info}>Czekamy, aż prowadzący zacznie grę.</Text>
+              <>
+                <Text style={styles.info}>Kategoria: {state.room.category ?? 'prowadzący jeszcze nie wybrał'}</Text>
+                <Text style={styles.info}>Czekamy, aż prowadzący zacznie grę.</Text>
+              </>
             )}
             <MenuButton label="Wyjdź" color={colors.extras} baseColor={colors.extrasBase} width={200} onPress={() => roomClient.leave()} />
           </>

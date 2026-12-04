@@ -20,6 +20,8 @@ export interface RoomView {
   code: string;
   started: boolean;
   players: PlayerView[];
+  /** Kategoria wybrana przez prowadzącego (`null` = jeszcze nie). Starszy serwer może jej nie wysłać. */
+  category?: string | null;
 }
 
 /** Akcja gracza w grze; host sprawdza, czy nadawca może ją wykonać. */
@@ -40,6 +42,7 @@ export type ClientMessage =
   | { type: 'join'; code: string; nick: string }
   | { type: 'leave' }
   | { type: 'set-skin'; skinId: string | null }
+  | { type: 'set-category'; name: string }
   | { type: 'start' }
   | { type: 'end' }
   | { type: 'game-action'; action: GameAction }

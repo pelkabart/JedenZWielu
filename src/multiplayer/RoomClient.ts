@@ -135,6 +135,11 @@ export class RoomClient {
     this.sendInRoom({ type: 'game-action', action });
   }
 
+  /** Tylko host, w poczekalni: nazwa kategorii, którą zobaczą goście. */
+  setCategory(name: string) {
+    this.sendInRoom({ type: 'set-category', name });
+  }
+
   /** Postać tego gracza (`null` = bez wyboru). Poza pokojem nic nie wysyła. */
   setSkin(skinId: string | null) {
     this.sendInRoom({ type: 'set-skin', skinId });

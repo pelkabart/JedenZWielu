@@ -33,6 +33,8 @@ interface Member {
 
 interface Room {
   code: string;
+  /** Nazwa kategorii od prowadzącego (do wyświetlenia gościom). */
+  category: string | null;
   /** Kolejność dołączenia; pierwszy jest hostem, więc po jego wyjściu koronę dostaje najdłużej obecny. */
   members: Member[];
   /** Gra trwa: pokój jest zamknięty dla nowych graczy, a host rozsyła migawki. */
@@ -76,7 +78,7 @@ export class RoomRegistry {
     const code = this.freeCode();
     if (!code) return { ok: false, reason: 'internal' };
     const id = this.newPlayerId();
-    this.rooms.set(code, { code, members: [{ id, nick, skinId: null }], started: false });
+    this.rooms.set(code, { code, category: null, members: [{ id, nick, skinId: null }], started: false });
     this.playerRoom.set(id, code);
     return { ok: true, code, playerId: id };
   }
@@ -125,6 +127,16 @@ export class RoomRegistry {
     return { ok: true, code: room.code };
   }
 
+  /** Host zapisuje nazwę kategorii. Tylko w poczekalni: w trakcie gry kategoria jest już ustalona. */
+  setCategory(playerId: string, name: string): Result {
+    const room = this.roomOf(playerId);
+    if (!room) return { ok: false, reason: 'not-in-room' };
+    if (room.members[0].id !== playerId) return { ok: false, reason: 'not-host' };
+    if (room.started) return { ok: false, reason: 'already-started' };
+    room.category = name;
+    return { ok: true, code: room.code };
+  }
+
   /** Zapamiętuje postać gracza. Działa w poczekalni i w grze (host bierze ją przy następnym starcie). */
   setSkin(playerId: string, skinId: string | null): Result {
     const room = this.roomOf(playerId);
@@ -164,6 +176,7 @@ export class RoomRegistry {
       code,
       started: room.started,
       players: room.members.map((m, i) => ({ id: m.id, nick: m.nick, host: i === 0, skinId: m.skinId })),
+      category: room.category,
     };
   }
 

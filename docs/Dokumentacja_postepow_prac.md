@@ -70,8 +70,8 @@ Spis treści:
 | Lektor czyta na planszy rundy tylko tytuł, zasady są tylko napisane | zrobione, testy automatyczne |
 | Multiplayer, etap 1: MultiPlayer → nick → „Stwórz grę” (serwer losuje 5-znakowy kod) albo „Dołącz do gry” (wpisanie kodu); poczekalnia z listą graczy na żywo (maks. 5, korona hosta, wolne miejsca); pokoje w pamięci serwera, heartbeat, przekazanie hosta; obraz serwera budowany przez GitHub Actions do GHCR, kontener na Azure w regionie `austriaeast` | zrobione, testy automatyczne (aplikacja i serwer na prawdziwych socketach), serwer wdrożony, smoke create + join na Azure przechodzi; do sprawdzenia na dwóch telefonach |
 | Multiplayer, etap 2: gra w pokoju. Host startuje grę (min. 2 osoby), boty dopełniają stół do 5 miejsc, goście odpowiadają i wskazują przez serwer, a telefon hosta prowadzi grę (sterownik, boty, lektor). Migawki stołu bez talii pytań, skórki przydziela host, koniec gry przez hosta albo gdy host wyjdzie | zrobione, testy automatyczne (aplikacja: stół, sterownik, host, gość, menedżer, test integracyjny host + gość; serwer: reguły i prawdziwe sockety); do sprawdzenia na dwóch telefonach |
-| Multiplayer, etap 3: prowadzący wybiera kategorię w poczekalni (przycisk „Kategoria”, przełącza po kolei); postać każdego gracza trafia do serwera (`set-skin`) i host ją stosuje przy starcie; gość widzi komunikat, gdy prowadzący wyszedł albo zakończył grę | zrobione, testy automatyczne (aplikacja: wybór kategorii, przydział postaci, komunikat o końcu; serwer: `set-skin`); do sprawdzenia na dwóch telefonach |
-| Razem testów automatycznych | 861 (+ 92 w `server/`) |
+| Multiplayer, etap 3: prowadzący wybiera kategorię w poczekalni (przycisk „Kategoria”, przełącza po kolei) i goście widzą jej nazwę (`set-category`); postać każdego gracza trafia do serwera (`set-skin`) i host ją stosuje przy starcie; gość widzi komunikat, gdy prowadzący wyszedł albo zakończył grę | zrobione, testy automatyczne (aplikacja: wybór kategorii, przydział postaci, komunikat o końcu; serwer: `set-skin`, `set-category`); do sprawdzenia na dwóch telefonach |
+| Razem testów automatycznych | 864 (+ 97 w `server/`) |
 | Pierwsza rozgrywka na telefonie (Expo Go) | zrobione, poprawki wprowadzone |
 | Grafiki pulpitów | czekamy na grafiki |
 
@@ -321,7 +321,7 @@ Testy uruchamiamy poleceniem `npm test` (Jest z presetem `jest-expo`). Same test
 | `multiplayer/__tests__/nick-test.ts` | 27 | nick (te same przypadki co na serwerze), kod pokoju (wielkie litery, bez 0/O/1/I), zapamiętany nick i błędy pliku |
 | `multiplayer/__tests__/roomStore-integration-test.ts` | 8 | testy integracyjne: kilku klientów i atrapa serwera z opóźnieniem sieci: wspólna lista, zły kod i zajęty nick, pełny pokój, przekazanie hosta, utrata zasięgu, restart serwera, logi `[multiplayer]` |
 | `components/multiplayer/__tests__/lobbySlots-test.ts` | 5 | miejsca w poczekalni: kolejność, puste miejsca, etykiety host/ty, za dużo graczy |
-| `multiplayer/__tests__/RoomClient-game-test.ts` | 16 | wiadomości gry w formacie protokołu (start, koniec, akcja, migawka), poza pokojem nic nie leci, zdarzenia z serwera, po wyjściu cisza, walidacja wiadomości gry; `set-skin` tylko w pokoju, komunikat o końcu gry (`endedBy`) i jego kasowanie |
+| `multiplayer/__tests__/RoomClient-game-test.ts` | 19 | wiadomości gry w formacie protokołu (start, koniec, akcja, migawka), poza pokojem nic nie leci, zdarzenia z serwera, po wyjściu cisza, walidacja wiadomości gry; `set-skin` tylko w pokoju, komunikat o końcu gry (`endedBy`) i jego kasowanie; `set-category` tylko w pokoju, kategoria z pokoju, stary serwer bez pola |
 | `multiplayer/game/__tests__/hostGame-test.ts` | 6 | host: migawka po każdej zmianie bez talii; kto może co (bot, gracz bez ziemniaka, wskazanie, zamknięcie planszy) |
 | `multiplayer/game/__tests__/remoteGame-test.ts` | 12 | gość: widok z migawki, przesunięcie czasu o różnicę zegarów, akcje do hosta, migawka z 751 pytaniami mieści się w 16 KiB, walidacja migawki, skórki z katalogu |
 | `multiplayer/game/__tests__/multiplayerGame-test.ts` | 10 | menedżer gry: start rozsyła migawkę, akcja gościa trafia do sterownika, drugi host nie tworzy nowej gry, zła migawka pominięta, koniec pokoju zwalnia grę |
@@ -330,11 +330,11 @@ Testy uruchamiamy poleceniem `npm test` (Jest z presetem `jest-expo`). Same test
 | `multiplayer/game/__tests__/game-integration-test.ts` | 3 | testy integracyjne: host i gość w jednym procesie, odpowiedź gościa wraca migawką, gość bez ziemniaka nic nie zmienia, skórki takie same u obu |
 | `game/potato/__tests__/multiplayer-test.ts` | 10 | stół multiplayer: zawsze 5 miejsc przy 1–5 ludziach, id i nicki z pokoju, miejsca 0–4, to samo ziarno = ten sam stół, ludzie na różnych miejscach, zła liczba ludzi |
 | `game/potato/__tests__/multiplayer-controller-test.ts` | 2 | koniec przy odpadnięciu człowieka: `any` (solo) kończy grę, `all` (multiplayer) gra dalej |
-| **Razem** (cały `npm test`, łącznie z plikami spoza tabeli) | **861** | |
+| **Razem** (cały `npm test`, łącznie z plikami spoza tabeli) | **864** | |
 | `server/src/__tests__/app.test.ts` (osobno: `cd server && npm test`) | 38 | serwer: `/health`, 404, WebSocket ping-pong, zły JSON i nieznany typ bez zamykania, za duża wiadomość zamyka tylko jedno połączenie, zła ścieżka, zamknięcie kodem 1001; pokoje na prawdziwych socketach: 3 graczy, zły kod, zajęty nick, pełny pokój, `leave` i rozłączenie, heartbeat zrywa martwe połączenie, logi bez nicków |
 | `server/src/__tests__/rooms.test.ts` (osobno) | 29 | `RoomRegistry`: kody (alfabet, kolizje, brak pętli), limit 5 graczy, nick zajęty i zły, przekazanie hosta, pusty pokój znika, limit pokoi |
-| `server/src/__tests__/game-rooms.test.ts` (osobno) | 11 | reguły gry: start tylko przez hosta i od 2 osób, start dwa razy, dołączanie w trakcie gry, koniec gry, akcje tylko dla członków trwającej gry, wyjście hosta kończy grę, wyjście gościa nie |
-| `server/src/__tests__/game-app.test.ts` (osobno) | 14 | gra na prawdziwych socketach: start, `room-started`, akcja gościa dostaje id nadawcy od serwera, migawka do wszystkich, migawkę wysyła tylko host, zła akcja, koniec przez hosta, wyjście hosta → `game-ended` |
+| `server/src/__tests__/game-rooms.test.ts` (osobno) | 13 | reguły gry: start tylko przez hosta i od 2 osób, start dwa razy, dołączanie w trakcie gry, koniec gry, akcje tylko dla członków trwającej gry, wyjście hosta kończy grę, wyjście gościa nie; kategoria w pokoju: tylko host, tylko w poczekalni, nowy pokój bez kategorii |
+| `server/src/__tests__/game-app.test.ts` (osobno) | 17 | gra na prawdziwych socketach: start, `room-started`, akcja gościa dostaje id nadawcy od serwera, migawka do wszystkich, migawkę wysyła tylko host, zła akcja, koniec przez hosta, wyjście hosta → `game-ended` |
 
 Wszystkie testy przechodzą. Cały zestaw trwa ok. 40 sekund.
 
@@ -692,6 +692,9 @@ Przy przeglądzie kodu okazało się, że w solo człowiek gra postacią wybran�
 
 **7.81. Test z nowym polem pokoju nie przechodził `tsc`**
 Dane testowe pokoju miały typ wywnioskowany z tablicy bez pola `skinId`, więc literał z tym polem był błędem typów. Poprawiono przez jawne `as RoomView` w teście. Protokół po stronie aplikacji przyjmuje wiadomość `room` bez `skinId` (starszy serwer), więc nowa aplikacja nie zerwie pracy ze starym wdrożeniem.
+
+**7.82. Hook po wczesnym `return` w poczekalni**
+Dodając do poczekalni efekt wysyłający kategorię, umieściłem go za warunkiem „gra trwa”, który kończy komponent wcześniej. Testy przechodziły, bo nie sprawdzają komponentów, ale `expo lint` zgłosił `react-hooks/rules-of-hooks`. Efekt przeniesiono nad wczesny `return`, a lint wrócił do stanu sprzed zmiany (zostaje tylko błąd `expo-document-picker`). Od tej pory po każdej zmianie w ekranie uruchamiamy lint, a nie tylko testy.
 
 ## 8. Dalsze plany
 

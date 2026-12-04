@@ -193,3 +193,25 @@ describe('gra w pokoju: postać gracza', () => {
     expect(room.room.players.find((p) => p.id === hostId)?.skinId).toBeNull();
   });
 });
+
+describe('kategoria w pokoju: przez gniazda', () => {
+  it('set-category od gościa: not-host', async () => {
+    const { guest } = await duo();
+    guest.send({ type: 'set-category', name: 'Historia' });
+    expect(await guest.next()).toEqual({ type: 'error', reason: 'not-host' });
+  });
+
+  it('set-category bez nazwy: missing-field', async () => {
+    const { host } = await duo();
+    host.send({ type: 'set-category' });
+    expect(await host.next()).toEqual({ type: 'error', reason: 'missing-field' });
+  });
+
+  it('nazwa od hosta trafia do wszystkich w pokoju', async () => {
+    const { host, guest } = await duo();
+    host.send({ type: 'set-category', name: 'Historia' });
+    expect(((await host.next()) as RoomMessage).room.category).toBe('Historia');
+    expect(((await guest.next()) as RoomMessage).room.category).toBe('Historia');
+  });
+});
+

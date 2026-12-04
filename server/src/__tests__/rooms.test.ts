@@ -46,6 +46,7 @@ describe('RoomRegistry', () => {
       code: created.code,
       started: false,
       players: [{ id: created.playerId, nick: 'Bartek', host: true, skinId: null }],
+      category: null,
     });
   });
 

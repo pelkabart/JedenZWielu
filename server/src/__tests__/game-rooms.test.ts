@@ -91,3 +91,21 @@ describe('wyjście w trakcie gry', () => {
     expect(registry.leave(host.playerId)).toEqual({ code, removed: false, gameEnded: false });
   });
 });
+
+describe('kategoria w pokoju', () => {
+  it('tylko host ustawia kategorię, i tylko w poczekalni', () => {
+    const { registry, host, guest, code } = twoPlayers();
+    expect(registry.setCategory(guest.playerId, 'Historia')).toEqual({ ok: false, reason: 'not-host' });
+    expect(registry.setCategory(host.playerId, 'Historia')).toEqual({ ok: true, code });
+    expect(registry.view(code)?.category).toBe('Historia');
+    registry.start(host.playerId);
+    expect(registry.setCategory(host.playerId, 'Geografia')).toEqual({ ok: false, reason: 'already-started' });
+    expect(registry.view(code)?.category).toBe('Historia');
+  });
+
+  it('nowy pokój nie ma kategorii, dopóki host nie wybierze', () => {
+    const { registry, code } = twoPlayers();
+    expect(registry.view(code)?.category).toBeNull();
+  });
+});
+

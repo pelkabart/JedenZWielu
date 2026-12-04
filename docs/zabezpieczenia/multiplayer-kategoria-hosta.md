@@ -30,3 +30,29 @@ Rozwiązanie: w poczekalni prowadzący widzi przycisk „Kategoria: …” i prz
 **Ryzyko:** w logach trafiają pytania albo ich treść.
 **Zabezpieczenie:** loguje się tylko id kategorii i liczbę pytań.
 **Test:** przegląd kodu.
+
+## Goście widzą kategorię (wersja 2)
+
+Problem: goście nie wiedzą, w jakiej kategorii gra prowadzący.
+
+Rozwiązanie: prowadzący wysyła nazwę wybranej kategorii do serwera (`set-category`), serwer trzyma ją w pokoju (`RoomView.category`) i rozsyła do wszystkich. Poczekalnia pokazuje gościom „Kategoria: …” (a przed wyborem „prowadzący jeszcze nie wybrał”). Pytania nadal zostają tylko u prowadzącego, serwer dostaje samą nazwę.
+
+### 6. Nazwę kategorii wysyła ktoś inny niż prowadzący
+**Ryzyko:** gość podmienia nazwę kategorii w pokoju.
+**Zabezpieczenie:** serwer przyjmuje `set-category` tylko od hosta (`not-host`), sprawdza, czy pokój nie gra (`already-started`).
+**Test:** `server/src/__tests__/game-rooms.test.ts › tylko host ustawia kategorię, i tylko w poczekalni`; `game-app.test.ts › set-category od gościa: not-host`.
+
+### 7. Za długa albo zła nazwa
+**Ryzyko:** nazwa nie jest tekstem albo jest bardzo długa i zapycha pokój.
+**Zabezpieczenie:** serwer przyjmuje tekst, obcina do 64 znaków (jak inne pola); liczba albo brak pola daje `missing-field`.
+**Test:** `server/src/__tests__/game-app.test.ts › set-category bez nazwy: missing-field`.
+
+### 8. Stary serwer albo stary klient bez pola
+**Ryzyko:** pokój bez `category` psuje poczekalnię albo wysyłanie.
+**Zabezpieczenie:** aplikacja traktuje brak pola jak `null` i pokazuje „prowadzący jeszcze nie wybrał”.
+**Test:** `multiplayer/__tests__/RoomClient-game-test.ts › room bez category ze starego serwera przechodzi`.
+
+### 9. Logi
+**Ryzyko:** w logach trafia nazwa kategorii.
+**Zabezpieczenie:** loguje się tylko kod pokoju i długość nazwy.
+**Test:** przegląd kodu.

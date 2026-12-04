@@ -16,6 +16,8 @@ export interface RoomView {
   /** Gra trwa: nowi nie wchodzą, a host wysyła migawki stołu. */
   started: boolean;
   players: PlayerView[];
+  /** Nazwa kategorii wybranej przez prowadzącego, `null` dopóki nie wybrał. */
+  category: string | null;
 }
 
 /** Akcja gracza w grze. Serwer nie ją rozumie, tylko przekazuje hostowi (który sprawdza, czyja jest tura). */
@@ -57,6 +59,8 @@ export type ClientMessage =
   | { type: 'leave' }
   /** Postać gracza w pokoju (`null` = bez wyboru). Działa też w trakcie gry, ale host bierze ją tylko przy starcie. */
   | { type: 'set-skin'; skinId: string | null }
+  /** Tylko host, tylko w poczekalni: nazwa kategorii, którą zobaczą goście. */
+  | { type: 'set-category'; name: string }
   /** Tylko host: start gry (od teraz pokój jest zamknięty). */
   | { type: 'start' }
   /** Tylko host: koniec gry, pokój wraca do poczekalni. */
@@ -137,6 +141,10 @@ export function parseClientMessage(raw: string): ClientMessage | { error: ErrorR
     }
     case 'leave':
       return { type: 'leave' };
+    case 'set-category': {
+      const name = text(message.name);
+      return name === null ? { error: 'missing-field' } : { type: 'set-category', name };
+    }
     case 'set-skin': {
       if (message.skinId === null) return { type: 'set-skin', skinId: null };
       const skinId = text(message.skinId);

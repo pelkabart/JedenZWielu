@@ -124,6 +124,21 @@ export function createApp({ version, now = Date.now, random, heartbeatMs = HEART
       case 'ping':
         send(conn, { type: 'pong', id: message.id, serverTime: now() });
         return;
+      case 'set-category': {
+        if (!conn.playerId) {
+          send(conn, { type: 'error', reason: 'not-in-room' });
+          return;
+        }
+        const result = rooms.setCategory(conn.playerId, message.name);
+        if (!result.ok) {
+          send(conn, { type: 'error', reason: result.reason });
+          return;
+        }
+        // Samej nazwy nie logujemy, tylko jej długość.
+        roomLog.info('Kategoria w pokoju', { code: result.code, length: message.name.length });
+        broadcastRoom(result.code);
+        return;
+      }
       case 'set-skin': {
         if (!conn.playerId) {
           send(conn, { type: 'error', reason: 'not-in-room' });

@@ -47,7 +47,7 @@ Krótki spis dla szybkiej pracy, a nie dokumentacja. Aktualizuj go, gdy dochodzi
 | Multiplayer: po stronie hosta (sprawdzanie tury, migawki) | `multiplayer/game/hostGame.ts`, menedżer `multiplayer/game/multiplayerGame.ts` (singleton w `roomStore.ts`) |
 | Multiplayer: po stronie gościa (widok z migawki, przesunięcie czasu) | `multiplayer/game/remoteGame.ts`, `multiplayer/game/snapshot.ts` |
 | Multiplayer: stół (ludzie + boty na 5 miejsc), skórki przy stole | `game/potato/multiplayer.ts`, `multiplayer/game/gameSkins.ts` (przydział, wybór gracza ma pierwszeństwo) |
-| Multiplayer: kategoria wybrana przez prowadzącego w poczekalni | `components/multiplayer/categoryChoice.ts` (czysta logika), przycisk w `app/multiplayer/lobby.tsx` |
+| Multiplayer: kategoria wybrana przez prowadzącego w poczekalni | `components/multiplayer/categoryChoice.ts` (czysta logika), przycisk w `app/multiplayer/lobby.tsx`; nazwa do gości: `set-category` (`RoomClient.setCategory`, `server/src/rooms.ts` `setCategory`) |
 | Multiplayer: postać gracza w pokoju (`set-skin`) | klient `multiplayer/RoomClient.ts` (`setSkin`), wysyłanie w `app/multiplayer/lobby.tsx`, serwer `server/src/rooms.ts` (`setSkin`) |
 | Multiplayer: komunikat dla gości, gdy gra się skończy | `multiplayer/RoomClient.ts` (`endedBy`, `messageForGameEnd`), wyświetlanie w `app/multiplayer/lobby.tsx` |
 | Plansza gry (wspólna dla solo i multiplayer) | `components/potato/PotatoBoard.tsx`; solo: `components/potato/PotatoGame.tsx` |

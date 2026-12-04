@@ -139,3 +139,25 @@ describe('RoomClient: postać i koniec gry', () => {
     expect(messageForGameEnd('host-ended')).toBe('Prowadzący zakończył grę.');
   });
 });
+
+describe('RoomClient: kategoria w pokoju', () => {
+  it('setCategory wysyła set-category w pokoju, a poza pokojem nic nie wysyła', () => {
+    const { client, socket } = inRoom();
+    client.setCategory('Historia');
+    expect(socket().lastSent()).toEqual({ type: 'set-category', name: 'Historia' });
+
+    const outside = setup();
+    outside.client.setCategory('Historia');
+    expect(getLogEntries().some((e) => e.message === 'Wiadomość poza pokojem' && e.data?.type === 'set-category')).toBe(true);
+  });
+
+  it('kategoria z pokoju trafia do stanu gościa', () => {
+    const { client } = inRoom({ ...ROOM, category: 'Geografia' } as RoomView);
+    expect(client.getState()).toMatchObject({ status: 'in-room', room: { category: 'Geografia' } });
+  });
+
+  it('room bez category ze starego serwera przechodzi', () => {
+    const { client } = inRoom();
+    expect(client.getState()).toMatchObject({ status: 'in-room' });
+  });
+});
