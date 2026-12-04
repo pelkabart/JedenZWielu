@@ -167,3 +167,29 @@ describe('gra w pokoju: akcje i migawki', () => {
     expect(await guest.next()).toEqual({ type: 'game-ended', reason: 'host-left' });
   });
 });
+
+describe('gra w pokoju: postać gracza', () => {
+  it('set-skin z liczbą zamiast tekstu: missing-field', async () => {
+    const { guest } = await duo();
+    guest.send({ type: 'set-skin', skinId: 5 });
+    expect(await guest.next()).toEqual({ type: 'error', reason: 'missing-field' });
+  });
+
+  it('set-skin: skórka trafia do listy pokoju u wszystkich', async () => {
+    const { host, guest, hostId } = await duo();
+    host.send({ type: 'set-skin', skinId: 'player/002' });
+    const onHost = (await host.next()) as RoomMessage;
+    const onGuest = (await guest.next()) as RoomMessage;
+    expect(onHost.room.players.find((p) => p.id === hostId)?.skinId).toBe('player/002');
+    expect(onGuest.room.players.find((p) => p.id === hostId)?.skinId).toBe('player/002');
+  });
+
+  it('set-skin z null zdejmuje wybór', async () => {
+    const { host, hostId } = await duo();
+    host.send({ type: 'set-skin', skinId: 'player/002' });
+    await host.next();
+    host.send({ type: 'set-skin', skinId: null });
+    const room = (await host.next()) as RoomMessage;
+    expect(room.room.players.find((p) => p.id === hostId)?.skinId).toBeNull();
+  });
+});

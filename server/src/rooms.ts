@@ -28,6 +28,7 @@ export function normalizeCode(raw: string): string {
 interface Member {
   id: string;
   nick: string;
+  skinId: string | null;
 }
 
 interface Room {
@@ -75,7 +76,7 @@ export class RoomRegistry {
     const code = this.freeCode();
     if (!code) return { ok: false, reason: 'internal' };
     const id = this.newPlayerId();
-    this.rooms.set(code, { code, members: [{ id, nick }], started: false });
+    this.rooms.set(code, { code, members: [{ id, nick, skinId: null }], started: false });
     this.playerRoom.set(id, code);
     return { ok: true, code, playerId: id };
   }
@@ -90,7 +91,7 @@ export class RoomRegistry {
     const lower = nick.toLocaleLowerCase('pl');
     if (room.members.some((m) => m.nick.toLocaleLowerCase('pl') === lower)) return { ok: false, reason: 'nick-taken' };
     const id = this.newPlayerId();
-    room.members.push({ id, nick });
+    room.members.push({ id, nick, skinId: null });
     this.playerRoom.set(id, room.code);
     return { ok: true, code: room.code, playerId: id };
   }
@@ -124,6 +125,15 @@ export class RoomRegistry {
     return { ok: true, code: room.code };
   }
 
+  /** Zapamiętuje postać gracza. Działa w poczekalni i w grze (host bierze ją przy następnym starcie). */
+  setSkin(playerId: string, skinId: string | null): Result {
+    const room = this.roomOf(playerId);
+    if (!room) return { ok: false, reason: 'not-in-room' };
+    const member = room.members.find((m) => m.id === playerId);
+    if (member) member.skinId = skinId;
+    return { ok: true, code: room.code };
+  }
+
   /** Host kończy grę; pokój wraca do poczekalni. */
   end(playerId: string): Result {
     const room = this.roomOf(playerId);
@@ -153,7 +163,7 @@ export class RoomRegistry {
     return {
       code,
       started: room.started,
-      players: room.members.map((m, i) => ({ id: m.id, nick: m.nick, host: i === 0 })),
+      players: room.members.map((m, i) => ({ id: m.id, nick: m.nick, host: i === 0, skinId: m.skinId })),
     };
   }
 

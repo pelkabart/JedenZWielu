@@ -178,3 +178,20 @@ describe('MultiplayerGame: koniec gry', () => {
     game.dispose();
   });
 });
+
+describe('MultiplayerGame: wybrane postacie graczy', () => {
+  it('beginHost przydziela gracza skórkę, którą wybrał w pokoju', () => {
+    const t = fakeTransport(inRoom(true));
+    const game = new MultiplayerGame(t.transport);
+    const host = game.beginHost({
+      humans: HUMANS,
+      questions: DECK,
+      catalog: CATALOG,
+      skinPreferences: { p1: 'player/002', p2: 'player/001' },
+      seed: 3,
+    });
+    expect(host.skins.p1?.id).toBe('player/002');
+    expect(host.skins.p2?.id).toBe('player/001');
+    game.dispose();
+  });
+});

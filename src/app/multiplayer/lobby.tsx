@@ -2,13 +2,18 @@ import { router, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
+import { useQuestionSets } from '@/hooks/useQuestionSets';
+import { useSelectedSkin } from '@/hooks/useSelectedSkin';
 import { BackButton } from '@/components/home/BackButton';
 import { CartoonBackground } from '@/components/home/CartoonBackground';
 import { MenuButton } from '@/components/home/MenuButton';
 import { MultiplayerBoard } from '@/components/multiplayer/MultiplayerBoard';
+import { nextSetId, resolveSetId } from '@/components/multiplayer/categoryChoice';
 import { PlayerSlots } from '@/components/multiplayer/PlayerSlots';
 import { colors } from '@/constants/theme';
+import { DEFAULT_SET_ID } from '@/categories/types';
 import { MAX_PLAYERS, MIN_PLAYERS_TO_START } from '@/multiplayer/protocol';
+import { messageForGameEnd } from '@/multiplayer/RoomClient';
 import { roomClient } from '@/multiplayer/roomStore';
 
 export default function LobbyScreen() {
@@ -44,13 +49,24 @@ export default function LobbyScreen() {
     };
   }, [navigation]);
 
+  // Kategoria i postać: prowadzący wybiera kategorię, a każdy gracz wysyła swoją postać do pokoju.
+  const sets = useQuestionSets();
+  const [chosenSetId, setChosenSetId] = useState(DEFAULT_SET_ID);
+  const setId = resolveSetId(sets, chosenSetId);
+  const skinId = useSelectedSkin()?.id ?? null;
+  const inRoom = state.status === 'in-room';
+  useEffect(() => {
+    if (inRoom) roomClient.setSkin(skinId);
+  }, [inRoom, skinId]);
+
   // Gra w toku zajmuje cały ekran; nie zmieniamy trasy, bo odmontowanie poczekalni zamknęłoby połączenie.
   if (state.status === 'in-room' && state.room.started) {
-    return <MultiplayerBoard room={state.room} youId={state.youId} />;
+    return <MultiplayerBoard room={state.room} youId={state.youId} setId={setId} />;
   }
 
   const isHost = state.status === 'in-room' && state.room.players.find((p) => p.host)?.id === state.youId;
   const enoughPlayers = state.status === 'in-room' && state.room.players.length >= MIN_PLAYERS_TO_START;
+  const setName = sets.find((set) => set.id === setId)?.name;
 
   return (
     <View style={styles.container}>
@@ -91,8 +107,17 @@ export default function LobbyScreen() {
               </Text>
             </View>
             <PlayerSlots players={state.room.players} youId={state.youId} maxPlayers={MAX_PLAYERS} />
+            {state.endedBy && !isHost && <Text style={styles.info}>{messageForGameEnd(state.endedBy)}</Text>}
             {isHost ? (
               <>
+                <MenuButton
+                  label={`Kategoria: ${setName ?? '…'}`}
+                  color={colors.categories}
+                  baseColor={colors.categoriesBase}
+                  width={260}
+                  disabled={sets.length === 0}
+                  onPress={() => setChosenSetId(nextSetId(sets, setId))}
+                />
                 <MenuButton
                   label="Zagraj"
                   color={colors.solo}

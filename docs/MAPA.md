@@ -46,7 +46,10 @@ Krótki spis dla szybkiej pracy, a nie dokumentacja. Aktualizuj go, gdy dochodzi
 | Multiplayer: gra w pokoju (start, plansza w poczekalni) | `components/multiplayer/MultiplayerBoard.tsx` (host / gość), `app/multiplayer/lobby.tsx` (przycisk „Zagraj”) |
 | Multiplayer: po stronie hosta (sprawdzanie tury, migawki) | `multiplayer/game/hostGame.ts`, menedżer `multiplayer/game/multiplayerGame.ts` (singleton w `roomStore.ts`) |
 | Multiplayer: po stronie gościa (widok z migawki, przesunięcie czasu) | `multiplayer/game/remoteGame.ts`, `multiplayer/game/snapshot.ts` |
-| Multiplayer: stół (ludzie + boty na 5 miejsc), skórki przy stole | `game/potato/multiplayer.ts`, `multiplayer/game/gameSkins.ts` |
+| Multiplayer: stół (ludzie + boty na 5 miejsc), skórki przy stole | `game/potato/multiplayer.ts`, `multiplayer/game/gameSkins.ts` (przydział, wybór gracza ma pierwszeństwo) |
+| Multiplayer: kategoria wybrana przez prowadzącego w poczekalni | `components/multiplayer/categoryChoice.ts` (czysta logika), przycisk w `app/multiplayer/lobby.tsx` |
+| Multiplayer: postać gracza w pokoju (`set-skin`) | klient `multiplayer/RoomClient.ts` (`setSkin`), wysyłanie w `app/multiplayer/lobby.tsx`, serwer `server/src/rooms.ts` (`setSkin`) |
+| Multiplayer: komunikat dla gości, gdy gra się skończy | `multiplayer/RoomClient.ts` (`endedBy`, `messageForGameEnd`), wyświetlanie w `app/multiplayer/lobby.tsx` |
 | Plansza gry (wspólna dla solo i multiplayer) | `components/potato/PotatoBoard.tsx`; solo: `components/potato/PotatoGame.tsx` |
 | Lektor i ładowanie na hoście (wspólne dla solo i multiplayer) | `hooks/useNarratedGame.ts` |
 | Protokół wiadomości (dwie kopie, zmieniaj obie) | `server/src/protocol.ts` i `src/multiplayer/protocol.ts` |
@@ -61,7 +64,7 @@ Krótki spis dla szybkiej pracy, a nie dokumentacja. Aktualizuj go, gdy dochodzi
 - Głośność: `settings/__tests__/VolumeStore-test.ts`, `volume-integration-test.ts`, `audio/__tests__/volume-test.ts`.
 - Skórki: `skins/__tests__/` (`real-assets-test.ts` sprawdza prawdziwe pliki).
 - Multiplayer: `multiplayer/__tests__/RoomClient-test.ts`, `RoomClient-game-test.ts` (wiadomości gry, walidacja), `nick-test.ts`, `roomStore-integration-test.ts` (kilka klientów + atrapa serwera z `multiplayer/testing/`), `components/multiplayer/__tests__/lobbySlots-test.ts`.
-- Gra w pokoju: `multiplayer/game/__tests__/hostGame-test.ts` (kto może co), `remoteGame-test.ts` (widok gościa, migawka, skórki), `multiplayerGame-test.ts` (zdarzenia, zwalnianie), `game-integration-test.ts` (host i gość w jednym procesie). Stół: `game/potato/__tests__/multiplayer-test.ts`, `multiplayer-controller-test.ts` (koniec gry przy odpadnięciu ludzi).
+- Gra w pokoju: `multiplayer/game/__tests__/hostGame-test.ts` (kto może co), `remoteGame-test.ts` (widok gościa, migawka, skórki), `multiplayerGame-test.ts` (zdarzenia, zwalnianie, wybór postaci), `gameSkins-test.ts` (przydział skórek), `game-integration-test.ts` (host i gość w jednym procesie), `components/multiplayer/__tests__/categoryChoice-test.ts` (wybór kategorii). Stół: `game/potato/__tests__/multiplayer-test.ts`, `multiplayer-controller-test.ts` (koniec gry przy odpadnięciu ludzi).
 - Serwer gry: `server/src/__tests__/game-rooms.test.ts` (reguły startu, końca i wyjścia), `game-app.test.ts` (prawdziwe sockety: kto może wysłać co).
 - Serwer (osobno, `cd server && npm test`): `server/src/__tests__/rooms.test.ts`, `app.test.ts` (prawdziwe sockety).
 - Pomocnicze funkcje testów: `game/testing/`, `narration/testing/`, `skins/testing/`, `speech/testing/`, `categories/testing/`, `multiplayer/testing/`.

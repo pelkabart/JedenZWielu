@@ -33,6 +33,8 @@ export interface BeginHostOptions {
   questions: Question[];
   catalog: SkinCatalog;
   availableSkinIds?: ReadonlySet<string>;
+  /** Wybrane postacie graczy (id gracza → id skórki). Brak wpisu = bez wyboru. */
+  skinPreferences?: Readonly<Record<string, string | null | undefined>>;
   /** Ziarno losowania; w testach stałe. */
   seed?: number;
 }
@@ -58,11 +60,11 @@ export class MultiplayerGame {
   }
 
   /** Host: tworzy grę dla ludzi z pokoju. Jeśli już trwa, zwraca istniejącą. */
-  beginHost({ humans, questions, catalog, availableSkinIds, seed = Date.now() }: BeginHostOptions): HostGame {
+  beginHost({ humans, questions, catalog, availableSkinIds, skinPreferences, seed = Date.now() }: BeginHostOptions): HostGame {
     if (this.host) return this.host;
     const rng = createRng(seed);
     const game = createPotatoMultiplayerGame({ humans, questions, rng, availableSkinIds });
-    const skins = assignGameSkins(game.players, catalog);
+    const skins = assignGameSkins(game.players, catalog, skinPreferences);
     const controller = new PotatoController({ game, difficulty: MULTIPLAYER_DIFFICULTY, rng, humanEnd: 'all' });
     log.info('Nowa gra w pokoju', { seed, humans: humans.length, seats: game.players.length });
     this.host = new HostGame(controller, skins, (snapshot) => this.transport.sendGameState(snapshot), this.clock);

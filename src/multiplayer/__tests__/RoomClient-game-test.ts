@@ -1,7 +1,7 @@
 import { getLogEntries, resetLog } from '@/lib/log';
 
-import { type GameEvent, RoomClient } from '../RoomClient';
-import { parseServerMessage } from '../protocol';
+import { type GameEvent, messageForGameEnd, RoomClient } from '../RoomClient';
+import { parseServerMessage, type RoomView } from '../protocol';
 import { fakeSocketFactory, type FakeSocket } from '../testing/fakeSocket';
 
 const URL = 'https://jzw.example.azurecontainerapps.io/';
@@ -97,5 +97,45 @@ describe('parseServerMessage: wiadomości gry', () => {
     ['pokój bez pola started', { type: 'room', room: { code: 'ABCDE', players: [] }, youId: 'p1' }],
   ])('odrzuca: %s', (_, message) => {
     expect(parseServerMessage(JSON.stringify(message))).toBeNull();
+  });
+});
+
+describe('RoomClient: postać i koniec gry', () => {
+  it('setSkin wysyła set-skin w pokoju, a poza pokojem nic nie wysyła', () => {
+    const { client, socket } = inRoom();
+    client.setSkin('player/001');
+    expect(socket().lastSent()).toEqual({ type: 'set-skin', skinId: 'player/001' });
+
+    const outside = setup();
+    outside.client.setSkin('player/001');
+    expect(getLogEntries().some((e) => e.message === 'Wiadomość poza pokojem' && e.data?.type === 'set-skin')).toBe(true);
+  });
+
+  it('postać z pokoju trafia do stanu, a brak pola (starszy serwer) nie psuje odbioru', () => {
+    const withSkin = inRoom({ ...ROOM, players: [{ id: 'p1', nick: 'Ala', host: true, skinId: 'player/002' }] } as RoomView);
+    expect(withSkin.client.getState()).toMatchObject({ status: 'in-room', room: { players: [{ skinId: 'player/002' }] } });
+    const old = inRoom();
+    expect(old.client.getState().status).toBe('in-room');
+  });
+
+  it('game-ended ustawia endedBy, a następny stan pokoju go kasuje', () => {
+    const { client, socket } = inRoom();
+    socket().receive({ type: 'game-ended', reason: 'host-left' });
+    expect(client.getState()).toMatchObject({ status: 'in-room', endedBy: 'host-left' });
+    socket().receive({ type: 'room', room: ROOM, youId: 'p1' });
+    expect(client.getState()).not.toHaveProperty('endedBy');
+  });
+
+  it('game-ended przed pokojem nie tworzy stanu w pokoju', () => {
+    const s = setup();
+    s.client.create('Ala');
+    s.socket().open();
+    s.socket().receive({ type: 'game-ended', reason: 'host-ended' });
+    expect(s.client.getState().status).toBe('connecting');
+  });
+
+  it('messageForGameEnd: osobny tekst dla wyjścia i dla zakończenia', () => {
+    expect(messageForGameEnd('host-left')).toBe('Prowadzący wyszedł z pokoju, więc gra się skończyła.');
+    expect(messageForGameEnd('host-ended')).toBe('Prowadzący zakończył grę.');
   });
 });

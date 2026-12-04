@@ -70,7 +70,8 @@ Spis treści:
 | Lektor czyta na planszy rundy tylko tytuł, zasady są tylko napisane | zrobione, testy automatyczne |
 | Multiplayer, etap 1: MultiPlayer → nick → „Stwórz grę” (serwer losuje 5-znakowy kod) albo „Dołącz do gry” (wpisanie kodu); poczekalnia z listą graczy na żywo (maks. 5, korona hosta, wolne miejsca); pokoje w pamięci serwera, heartbeat, przekazanie hosta; obraz serwera budowany przez GitHub Actions do GHCR, kontener na Azure w regionie `austriaeast` | zrobione, testy automatyczne (aplikacja i serwer na prawdziwych socketach), serwer wdrożony, smoke create + join na Azure przechodzi; do sprawdzenia na dwóch telefonach |
 | Multiplayer, etap 2: gra w pokoju. Host startuje grę (min. 2 osoby), boty dopełniają stół do 5 miejsc, goście odpowiadają i wskazują przez serwer, a telefon hosta prowadzi grę (sterownik, boty, lektor). Migawki stołu bez talii pytań, skórki przydziela host, koniec gry przez hosta albo gdy host wyjdzie | zrobione, testy automatyczne (aplikacja: stół, sterownik, host, gość, menedżer, test integracyjny host + gość; serwer: reguły i prawdziwe sockety); do sprawdzenia na dwóch telefonach |
-| Razem testów automatycznych | 839 (+ 89 w `server/`) |
+| Multiplayer, etap 3: prowadzący wybiera kategorię w poczekalni (przycisk „Kategoria”, przełącza po kolei); postać każdego gracza trafia do serwera (`set-skin`) i host ją stosuje przy starcie; gość widzi komunikat, gdy prowadzący wyszedł albo zakończył grę | zrobione, testy automatyczne (aplikacja: wybór kategorii, przydział postaci, komunikat o końcu; serwer: `set-skin`); do sprawdzenia na dwóch telefonach |
+| Razem testów automatycznych | 861 (+ 92 w `server/`) |
 | Pierwsza rozgrywka na telefonie (Expo Go) | zrobione, poprawki wprowadzone |
 | Grafiki pulpitów | czekamy na grafiki |
 
@@ -320,18 +321,20 @@ Testy uruchamiamy poleceniem `npm test` (Jest z presetem `jest-expo`). Same test
 | `multiplayer/__tests__/nick-test.ts` | 27 | nick (te same przypadki co na serwerze), kod pokoju (wielkie litery, bez 0/O/1/I), zapamiętany nick i błędy pliku |
 | `multiplayer/__tests__/roomStore-integration-test.ts` | 8 | testy integracyjne: kilku klientów i atrapa serwera z opóźnieniem sieci: wspólna lista, zły kod i zajęty nick, pełny pokój, przekazanie hosta, utrata zasięgu, restart serwera, logi `[multiplayer]` |
 | `components/multiplayer/__tests__/lobbySlots-test.ts` | 5 | miejsca w poczekalni: kolejność, puste miejsca, etykiety host/ty, za dużo graczy |
-| `multiplayer/__tests__/RoomClient-game-test.ts` | 11 | wiadomości gry w formacie protokołu (start, koniec, akcja, migawka), poza pokojem nic nie leci, zdarzenia z serwera, po wyjściu cisza, walidacja wiadomości gry |
+| `multiplayer/__tests__/RoomClient-game-test.ts` | 16 | wiadomości gry w formacie protokołu (start, koniec, akcja, migawka), poza pokojem nic nie leci, zdarzenia z serwera, po wyjściu cisza, walidacja wiadomości gry; `set-skin` tylko w pokoju, komunikat o końcu gry (`endedBy`) i jego kasowanie |
 | `multiplayer/game/__tests__/hostGame-test.ts` | 6 | host: migawka po każdej zmianie bez talii; kto może co (bot, gracz bez ziemniaka, wskazanie, zamknięcie planszy) |
 | `multiplayer/game/__tests__/remoteGame-test.ts` | 12 | gość: widok z migawki, przesunięcie czasu o różnicę zegarów, akcje do hosta, migawka z 751 pytaniami mieści się w 16 KiB, walidacja migawki, skórki z katalogu |
-| `multiplayer/game/__tests__/multiplayerGame-test.ts` | 9 | menedżer gry: start rozsyła migawkę, akcja gościa trafia do sterownika, drugi host nie tworzy nowej gry, zła migawka pominięta, koniec pokoju zwalnia grę |
+| `multiplayer/game/__tests__/multiplayerGame-test.ts` | 10 | menedżer gry: start rozsyła migawkę, akcja gościa trafia do sterownika, drugi host nie tworzy nowej gry, zła migawka pominięta, koniec pokoju zwalnia grę |
+| `components/multiplayer/__tests__/categoryChoice-test.ts` | 8 | wybór kategorii w poczekalni: wybrana zostaje, usunięta wraca do domyślnej, pusta lista, następna kategoria i zawijanie |
+| `multiplayer/game/__tests__/gameSkins-test.ts` | 8 | postać gracza: wybór z puli, dwóch z tą samą skórką, nieznane id, bez wyboru, kolejność bez wyborów, boty, pusta pula |
 | `multiplayer/game/__tests__/game-integration-test.ts` | 3 | testy integracyjne: host i gość w jednym procesie, odpowiedź gościa wraca migawką, gość bez ziemniaka nic nie zmienia, skórki takie same u obu |
 | `game/potato/__tests__/multiplayer-test.ts` | 10 | stół multiplayer: zawsze 5 miejsc przy 1–5 ludziach, id i nicki z pokoju, miejsca 0–4, to samo ziarno = ten sam stół, ludzie na różnych miejscach, zła liczba ludzi |
 | `game/potato/__tests__/multiplayer-controller-test.ts` | 2 | koniec przy odpadnięciu człowieka: `any` (solo) kończy grę, `all` (multiplayer) gra dalej |
-| **Razem** (cały `npm test`, łącznie z plikami spoza tabeli) | **839** | |
+| **Razem** (cały `npm test`, łącznie z plikami spoza tabeli) | **861** | |
 | `server/src/__tests__/app.test.ts` (osobno: `cd server && npm test`) | 38 | serwer: `/health`, 404, WebSocket ping-pong, zły JSON i nieznany typ bez zamykania, za duża wiadomość zamyka tylko jedno połączenie, zła ścieżka, zamknięcie kodem 1001; pokoje na prawdziwych socketach: 3 graczy, zły kod, zajęty nick, pełny pokój, `leave` i rozłączenie, heartbeat zrywa martwe połączenie, logi bez nicków |
 | `server/src/__tests__/rooms.test.ts` (osobno) | 29 | `RoomRegistry`: kody (alfabet, kolizje, brak pętli), limit 5 graczy, nick zajęty i zły, przekazanie hosta, pusty pokój znika, limit pokoi |
 | `server/src/__tests__/game-rooms.test.ts` (osobno) | 11 | reguły gry: start tylko przez hosta i od 2 osób, start dwa razy, dołączanie w trakcie gry, koniec gry, akcje tylko dla członków trwającej gry, wyjście hosta kończy grę, wyjście gościa nie |
-| `server/src/__tests__/game-app.test.ts` (osobno) | 11 | gra na prawdziwych socketach: start, `room-started`, akcja gościa dostaje id nadawcy od serwera, migawka do wszystkich, migawkę wysyła tylko host, zła akcja, koniec przez hosta, wyjście hosta → `game-ended` |
+| `server/src/__tests__/game-app.test.ts` (osobno) | 14 | gra na prawdziwych socketach: start, `room-started`, akcja gościa dostaje id nadawcy od serwera, migawka do wszystkich, migawkę wysyła tylko host, zła akcja, koniec przez hosta, wyjście hosta → `game-ended` |
 
 Wszystkie testy przechodzą. Cały zestaw trwa ok. 40 sekund.
 
@@ -683,6 +686,12 @@ Dodanie pola `started` do `RoomView` wywróciło 8 testów klienta i 3 testy ser
 
 **7.79. Build APK pod BlueStacks: JDK 25 i `expo prebuild`**
 Do buildu release x86_64 użyliśmy `./gradlew assembleRelease -PreactNativeArchitectures=x86_64`. Z JDK 25 z Android Studio build padał na `react-native-worklets` (`configureCMakeRelWithDebInfo[x86_64]`). Przyczyną było ostrzeżenie JVM `A restricted method in java.lang.System has been called`, które narzędzie `prefab` wypisuje na stderr, a AGP traktuje to jako błąd. Flaga `--enable-native-access` w `GRADLE_OPTS` nie pomogła, bo `prefab` działa w osobnym procesie. Rozwiązaniem był JDK 17 z cache Gradle (`~/.gradle/jdks`). Jeden build (z JDK 17) został też przerwany przez system z powodu braku pamięci (16 GB RAM, Android Studio i inne programy otwarte); ponowny build z limitem pamięci przeszedł. Drugi błąd: `expo prebuild` zmienił skrypty `android`/`ios` w `package.json`. Cofnęliśmy tę zmianę, a folder `android/` jest w `.gitignore`.
+
+**7.80. Wybór postaci w multiplayer był ignorowany**
+Przy przeglądzie kodu okazało się, że w solo człowiek gra postacią wybraną na ekranie `/skins`, a w multiplayer host przydzielał ludziom skórki po kolei z puli. Wybór gracza nie docierał do gry. Naprawa: każdy klient wysyła swoją skórkę do serwera (`set-skin`), serwer trzyma ją przy graczu w liście pokoju, a host przy starcie bierze wybory. Gdy dwie osoby wybiorą to samo, druga dostaje kolejną wolną skórkę. Zmiana zmienia kształt `PlayerView`, więc oczekiwania w testach serwera (`rooms.test.ts`, `app.test.ts`) dostały pole `skinId`.
+
+**7.81. Test z nowym polem pokoju nie przechodził `tsc`**
+Dane testowe pokoju miały typ wywnioskowany z tablicy bez pola `skinId`, więc literał z tym polem był błędem typów. Poprawiono przez jawne `as RoomView` w teście. Protokół po stronie aplikacji przyjmuje wiadomość `room` bez `skinId` (starszy serwer), więc nowa aplikacja nie zerwie pracy ze starym wdrożeniem.
 
 ## 8. Dalsze plany
 

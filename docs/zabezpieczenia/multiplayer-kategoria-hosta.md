@@ -1,0 +1,32 @@
+# Multiplayer: prowadzący wybiera kategorię w poczekalni
+
+Problem: gra w pokoju zawsze brała domyślny zestaw pytań. Prowadzący nie mógł wybrać kategorii, choć w solo ją wybiera.
+
+Rozwiązanie: w poczekalni prowadzący widzi przycisk „Kategoria: …” i przełącza go na następną kategorię z listy. Wybór zostaje tylko na jego telefonie, bo to on prowadzi grę i to na jego telefonie są pytania. Serwer i pozostali gracze nie dostają pytań (migawka ich nie zawiera), więc nie trzeba zmieniać protokołu.
+
+## Ryzyka
+
+### 1. Wybrana kategoria została usunięta
+**Ryzyko:** prowadzący wybrał własną kategorię, a potem ją usunął. Gra szuka zestawu, którego nie ma.
+**Zabezpieczenie:** `resolveSetId` wraca do domyślnej kategorii, jeśli wybranej nie ma na liście. Istniejący `questionsForSet` i tak zwraca pytania domyślne, z ostrzeżeniem w logach.
+**Test:** `components/multiplayer/__tests__/categoryChoice-test.ts › usunięta kategoria wraca do domyślnej`.
+
+### 2. Przełączanie kategorii, gdy lista jeszcze się nie wczytała
+**Ryzyko:** lista kategorii jest pusta przy pierwszym wejściu, przycisk nie ma dokąd przełączać.
+**Zabezpieczenie:** `nextSetId` przy pustej liście zwraca wybraną wartość bez zmian (czyli domyślną); przycisk jest nieaktywny, dopóki lista jest pusta.
+**Test:** `components/multiplayer/__tests__/categoryChoice-test.ts › pusta lista nie zmienia wyboru` (`nextSetId`) i `› pusta lista (jeszcze się nie wczytała) daje domyślną` (`resolveSetId`). Przycisk jest nieaktywny przy pustej liście (`lobby.tsx`).
+
+### 3. Zmiana kategorii w trakcie gry
+**Ryzyko:** prowadzący zmienia kategorię, gdy gra trwa, i pytania w połowie partii się zmieniają.
+**Zabezpieczenie:** wybór czyta się tylko przy starcie gry (`HostBoard` tworzy grę raz). Przycisk jest w poczekalni, a w trakcie gry jej nie ma.
+**Test:** przegląd kodu: `MultiplayerBoard` przekazuje `setId` tylko przy tworzeniu gry.
+
+### 4. Gość myśli, że wybrał kategorię
+**Ryzyko:** gość widzi przycisk kategorii i sądzi, że wpływa na grę.
+**Zabezpieczenie:** przycisk jest tylko u prowadzącego. Gość widzi komunikat „Czekamy, aż prowadzący zacznie grę”.
+**Test:** przegląd kodu (lobby pokazuje przycisk tylko dla `isHost`).
+
+### 5. Logi
+**Ryzyko:** w logach trafiają pytania albo ich treść.
+**Zabezpieczenie:** loguje się tylko id kategorii i liczbę pytań.
+**Test:** przegląd kodu.

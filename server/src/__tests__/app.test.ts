@@ -195,7 +195,7 @@ describe('pokoje przez WebSocket', () => {
   it('create: twórca dostaje kod, siebie jako hosta i swoje id', async () => {
     const { code, message } = await createRoom('Ala');
     expect(code).toMatch(/^[A-Z2-9]{5}$/);
-    expect(message.room.players).toEqual([{ id: message.youId, nick: 'Ala', host: true }]);
+    expect(message.room.players).toEqual([{ id: message.youId, nick: 'Ala', host: true, skinId: null }]);
     expect(app.roomCount()).toBe(1);
   });
 

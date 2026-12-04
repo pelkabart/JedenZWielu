@@ -13,8 +13,8 @@ Moduły: `src/game/potato/multiplayer.ts` (stół), `src/multiplayer/game/` (`ho
 - Koniec gry (MP): gdy odpadną wszyscy ludzie (w solo: gdy odpadnie człowiek, bez zmian). Opcja `humanEnd: 'all'` w sterowniku.
 - Pauza nie jest wspólna. Gość nie zatrzymuje gry innym; „opuścić grę?” kończy tylko jego udział. Host, który schowa aplikację, pauzuje grę dla wszystkich (świadomie).
 - Lektor (głos) działa tylko na telefonie hosta.
-- Skórki: host przydziela je przy stole (boty po profilu, ludzie po kolei z puli graczy) i rozsyła identyfikatory.
-- Poziom stały: „normalny”. Pytania: domyślny zestaw.
+- Skórki: boty mają skórki z profilu; ludzie dostają postać, którą wybrali (`multiplayer-postac.md`), a resztę po kolei z puli. Host rozsyła identyfikatory.
+- Poziom stały: „normalny”. Pytania: kategoria wybrana przez prowadzącego w poczekalni (`multiplayer-kategoria-hosta.md`).
 
 ## Co może pójść nie tak i jak to zabezpieczamy
 
@@ -91,6 +91,6 @@ Moduły: `src/game/potato/multiplayer.ts` (stół), `src/multiplayer/game/` (`ho
 ## Ograniczenia wersji pierwszej (świadome)
 - Brak ponownego połączenia do gry: zerwane połączenie gracza oznacza, że jego seat idzie na czasy, a nie wraca do gry.
 - Host odchodzi = koniec gry dla wszystkich, bez migracji stanu gry.
-- Brak wyboru poziomu i kategorii w pokoju (stały poziom „normalny”, domyślny zestaw pytań).
+- Brak wyboru poziomu w pokoju (stały poziom „normalny”). Kategorię wybiera prowadzący.
 - Gość nie ma ekranu ładowania skórek; obrazki wczytują się w locie.
-- Komunikat „prowadzący wyszedł” nie jest pokazany osobno: gracze po prostu wracają do poczekalni.
+- Komunikat dla gości po końcu gry opisuje `multiplayer-koniec-gry-komunikat.md`.

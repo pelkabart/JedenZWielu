@@ -124,6 +124,21 @@ export function createApp({ version, now = Date.now, random, heartbeatMs = HEART
       case 'ping':
         send(conn, { type: 'pong', id: message.id, serverTime: now() });
         return;
+      case 'set-skin': {
+        if (!conn.playerId) {
+          send(conn, { type: 'error', reason: 'not-in-room' });
+          return;
+        }
+        // Samą wartość nie logujemy: to wybór gracza, nie potrzebny do diagnozy.
+        const result = rooms.setSkin(conn.playerId, message.skinId);
+        if (!result.ok) {
+          send(conn, { type: 'error', reason: result.reason });
+          return;
+        }
+        roomLog.debug('Zmiana postaci', { connectionId: conn.id, code: result.code });
+        broadcastRoom(result.code);
+        return;
+      }
       case 'start': {
         if (!conn.playerId) {
           send(conn, { type: 'error', reason: 'not-in-room' });

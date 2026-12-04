@@ -41,4 +41,7 @@ Każda nowa funkcjonalność ma też logi (`src/lib/log.ts`), testy jednostkowe 
 | [skorki.md](skorki.md) | skórki postaci: katalog z folderu, przydział wg płci bez powtórek, wybór gracza, mimika |
 | [serwer-testowy.md](serwer-testowy.md) | serwer testowy na Azure Container Apps (`server/`) i sprawdzanie połączenia z aplikacji |
 | [multiplayer-pokoje.md](multiplayer-pokoje.md) | pokoje multiplayer: kod, nick, limit 5 graczy, heartbeat, przekazanie hosta |
+| [multiplayer-postac.md](multiplayer-postac.md) | postać gracza w pokoju: `set-skin`, przydział skórek przez hosta, wybór bez powtórek |
+| [multiplayer-kategoria-hosta.md](multiplayer-kategoria-hosta.md) | prowadzący wybiera kategorię w poczekalni, usunięta kategoria wraca do domyślnej |
+| [multiplayer-koniec-gry-komunikat.md](multiplayer-koniec-gry-komunikat.md) | komunikat dla gości, gdy prowadzący wyszedł albo zakończył grę |
 | [multiplayer-rozgrywka.md](multiplayer-rozgrywka.md) | gra w pokoju: host autorytatywny (migawki, akcje gości, sprawdzanie tury), start/koniec, wyjścia, zegary gości, skórki |

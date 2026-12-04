@@ -11,19 +11,40 @@ export interface SkinnedSeat {
 export type SkinIds = Record<string, string | null>;
 
 /**
- * Skórki stołu multiplayer: boty mają stałe skórki z profilu, a ludzie dostają po kolei skórki z puli graczy,
- * żeby każdy miał inną postać. W solo człowiek ma jedną, więc tu nie ma czego ujednolicać.
+ * Skórki stołu multiplayer: boty mają stałe skórki z profilu. Ludzie dostają skórkę, którą sami wybrali,
+ * jeśli jest w puli i nikt przed nimi jej nie wziął. Reszta dostaje po kolei wolne skórki z puli,
+ * a gdy pula się wyczerpie, wraca do kolejności (jak w solo, gdzie człowiek nie ma z kim się zderzyć).
+ * `preferences`: id gracza → id wybranej skórki (`null` albo brak = bez wyboru).
  */
-export function assignGameSkins(seats: readonly SkinnedSeat[], catalog: SkinCatalog): SkinAssignment {
+export function assignGameSkins(
+  seats: readonly SkinnedSeat[],
+  catalog: SkinCatalog,
+  preferences: Readonly<Record<string, string | null | undefined>> = {},
+): SkinAssignment {
   const assignment = assignSkins(seats, catalog, null);
   const pool = catalog.player;
   if (pool.length === 0) return assignment;
-  let humanIndex = 0;
-  for (const seat of seats) {
-    if (!seat.isHuman) continue;
-    assignment[seat.id] = pool[humanIndex % pool.length];
-    humanIndex++;
+  const humans = seats.filter((seat) => seat.isHuman);
+  const taken = new Set<string>();
+
+  // Najpierw wybory graczy, każdy tylko raz.
+  const unpicked: string[] = [];
+  for (const human of humans) {
+    const wanted = preferences[human.id];
+    const skin = wanted ? pool.find((s) => s.id === wanted && !taken.has(s.id)) : undefined;
+    if (skin) {
+      assignment[human.id] = skin;
+      taken.add(skin.id);
+    } else {
+      unpicked.push(human.id);
+    }
   }
+
+  // Reszta po kolei z wolnych skórek.
+  const free = pool.filter((s) => !taken.has(s.id));
+  unpicked.forEach((id, index) => {
+    assignment[id] = free.length > 0 ? free[index % free.length] : pool[index % pool.length];
+  });
   return assignment;
 }
 

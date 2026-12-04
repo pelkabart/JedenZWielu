@@ -2,11 +2,11 @@ import { useState, useSyncExternalStore } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { questionSetStore } from '@/categories/questionSets';
-import { DEFAULT_SET_ID } from '@/categories/types';
 import { frameKey, HOST_LOAD_ID, LoadingGate, type LoadingState } from '@/components/potato/loadingGate';
 import { PotatoBoard } from '@/components/potato/PotatoBoard';
 import { colors } from '@/constants/theme';
 import { useNarratedGame } from '@/hooks/useNarratedGame';
+import { createLogger } from '@/lib/log';
 import { MULTIPLAYER_DIFFICULTY } from '@/multiplayer/game/multiplayerGame';
 import { skinsFromIds } from '@/multiplayer/game/gameSkins';
 import { multiplayerGame, roomClient } from '@/multiplayer/roomStore';
@@ -15,6 +15,7 @@ import { availableBotSkins, type SkinAssignment } from '@/skins/assignSkins';
 import { EXPRESSIONS } from '@/skins/catalog';
 import { skinCatalog } from '@/skins/skinAssets';
 
+const log = createLogger('multiplayer-gra');
 const READY: LoadingState = { progress: 1, ready: true };
 const NOOP = () => {};
 
@@ -24,13 +25,16 @@ const leaveRoom = () => roomClient.leave();
  * Prowadzący: na jego telefonie działa gra (boty, tury, lektor). Ekran ładowania czeka na skórki i głos
  * tak jak w solo. Wyjście albo koniec gry odsyła wszystkich do poczekalni.
  */
-function HostBoard({ room, youId }: { room: RoomView; youId: string }) {
+function HostBoard({ room, youId, setId }: { room: RoomView; youId: string; setId: string }) {
   const [{ host, gate }] = useState(() => {
+    const questions = questionSetStore.questionsForSet(setId);
+    log.info('Start gry w pokoju', { setId, questions: questions.length, players: room.players.length });
     const host = multiplayerGame.beginHost({
       humans: room.players.map((p) => ({ id: p.id, name: p.nick })),
-      questions: questionSetStore.questionsForSet(DEFAULT_SET_ID),
+      questions,
       catalog: skinCatalog,
       availableSkinIds: availableBotSkins(skinCatalog),
+      skinPreferences: Object.fromEntries(room.players.map((p) => [p.id, p.skinId ?? null])),
     });
     const owners = Object.entries(host.skins)
       .filter(([, skin]) => skin)
@@ -86,9 +90,9 @@ function GuestBoard({ youId }: { youId: string }) {
 }
 
 /** Gra w pokoju, w miejscu poczekalni (lobby zostaje na ekranie, więc nie zrywa połączenia przy nawigacji). */
-export function MultiplayerBoard({ room, youId }: { room: RoomView; youId: string }) {
+export function MultiplayerBoard({ room, youId, setId }: { room: RoomView; youId: string; setId: string }) {
   const isHost = room.players.find((p) => p.host)?.id === youId;
-  return isHost ? <HostBoard room={room} youId={youId} /> : <GuestBoard youId={youId} />;
+  return isHost ? <HostBoard room={room} youId={youId} setId={setId} /> : <GuestBoard youId={youId} />;
 }
 
 const styles = StyleSheet.create({

@@ -45,7 +45,7 @@ describe('RoomRegistry', () => {
     expect(registry.view(created.code)).toEqual({
       code: created.code,
       started: false,
-      players: [{ id: created.playerId, nick: 'Bartek', host: true }],
+      players: [{ id: created.playerId, nick: 'Bartek', host: true, skinId: null }],
     });
   });
 

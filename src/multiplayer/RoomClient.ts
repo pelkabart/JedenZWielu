@@ -11,6 +11,11 @@ export type GameEvent =
   | { type: 'state'; snapshot: GameSnapshot }
   | { type: 'ended'; reason: GameEndReason };
 
+/** Komunikat dla gości po końcu gry. */
+export function messageForGameEnd(reason: GameEndReason): string {
+  return reason === 'host-left' ? 'Prowadzący wyszedł z pokoju, więc gra się skończyła.' : 'Prowadzący zakończył grę.';
+}
+
 /** Tyle z WebSocketu, ile używamy. React Native ma go wbudowanego; w testach podstawiamy atrapę. */
 export interface SocketLike {
   readonly readyState: number;
@@ -32,7 +37,8 @@ export type ConnectionFailure = 'no-url' | 'timeout' | 'network' | 'dropped' | '
 export type RoomState =
   | { status: 'idle' }
   | { status: 'connecting'; action: RoomAction }
-  | { status: 'in-room'; room: RoomView; youId: string }
+  /** `endedBy`: gra właśnie się skończyła (np. wyszedł prowadzący). Znika przy następnym stanie pokoju. */
+  | { status: 'in-room'; room: RoomView; youId: string; endedBy?: GameEndReason }
   /** `reason`: powód od serwera (np. `room-not-found`) albo problem z połączeniem. */
   | { status: 'error'; action: RoomAction | null; reason: string; message: string };
 
@@ -129,6 +135,11 @@ export class RoomClient {
     this.sendInRoom({ type: 'game-action', action });
   }
 
+  /** Postać tego gracza (`null` = bez wyboru). Poza pokojem nic nie wysyła. */
+  setSkin(skinId: string | null) {
+    this.sendInRoom({ type: 'set-skin', skinId });
+  }
+
   /** Tylko host: migawka stołu dla wszystkich. */
   sendGameState(snapshot: GameSnapshot) {
     this.sendInRoom({ type: 'game-state', snapshot });
@@ -211,6 +222,8 @@ export class RoomClient {
           return;
         case 'game-ended':
           log.info('Koniec gry', { reason: parsed.reason });
+          if (this.state.status === 'in-room') this.setState({ ...this.state, endedBy: parsed.reason });
+          else log.warn('Koniec gry poza pokojem', { status: this.state.status });
           this.emitGame({ type: 'ended', reason: parsed.reason });
           return;
         case 'pong':

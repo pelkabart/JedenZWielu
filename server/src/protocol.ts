@@ -7,6 +7,8 @@ export interface PlayerView {
   id: string;
   nick: string;
   host: boolean;
+  /** Wybrana postać (id skórki) albo `null`, gdy gracz nie wybrał. Host bierze ją przy starcie gry. */
+  skinId: string | null;
 }
 
 export interface RoomView {
@@ -53,6 +55,8 @@ export type ClientMessage =
   | { type: 'create'; nick: string }
   | { type: 'join'; code: string; nick: string }
   | { type: 'leave' }
+  /** Postać gracza w pokoju (`null` = bez wyboru). Działa też w trakcie gry, ale host bierze ją tylko przy starcie. */
+  | { type: 'set-skin'; skinId: string | null }
   /** Tylko host: start gry (od teraz pokój jest zamknięty). */
   | { type: 'start' }
   /** Tylko host: koniec gry, pokój wraca do poczekalni. */
@@ -133,6 +137,11 @@ export function parseClientMessage(raw: string): ClientMessage | { error: ErrorR
     }
     case 'leave':
       return { type: 'leave' };
+    case 'set-skin': {
+      if (message.skinId === null) return { type: 'set-skin', skinId: null };
+      const skinId = text(message.skinId);
+      return skinId === null ? { error: 'missing-field' } : { type: 'set-skin', skinId };
+    }
     case 'start':
       return { type: 'start' };
     case 'end':

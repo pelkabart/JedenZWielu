@@ -12,6 +12,8 @@ export interface PlayerView {
   id: string;
   nick: string;
   host: boolean;
+  /** Wybrana postać (id skórki) albo `null`. Starszy serwer może jej nie wysłać: wtedy `undefined`. */
+  skinId?: string | null;
 }
 
 export interface RoomView {
@@ -37,6 +39,7 @@ export type ClientMessage =
   | { type: 'create'; nick: string }
   | { type: 'join'; code: string; nick: string }
   | { type: 'leave' }
+  | { type: 'set-skin'; skinId: string | null }
   | { type: 'start' }
   | { type: 'end' }
   | { type: 'game-action'; action: GameAction }
@@ -58,7 +61,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function isPlayer(value: unknown): value is PlayerView {
-  return isRecord(value) && typeof value.id === 'string' && typeof value.nick === 'string' && typeof value.host === 'boolean';
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.nick === 'string' &&
+    typeof value.host === 'boolean' &&
+    (value.skinId === undefined || value.skinId === null || typeof value.skinId === 'string')
+  );
 }
 
 function isRoom(value: unknown): value is RoomView {
