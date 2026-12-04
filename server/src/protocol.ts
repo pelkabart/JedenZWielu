@@ -11,8 +11,20 @@ export interface PlayerView {
 
 export interface RoomView {
   code: string;
+  /** Gra trwa: nowi nie wchodzą, a host wysyła migawki stołu. */
+  started: boolean;
   players: PlayerView[];
 }
+
+/** Akcja gracza w grze. Serwer nie ją rozumie, tylko przekazuje hostowi (który sprawdza, czyja jest tura). */
+export type GameAction =
+  | { kind: 'answer'; text: string }
+  | { kind: 'pick'; targetId: string }
+  | { kind: 'blindPass'; targetId: string }
+  | { kind: 'accept' };
+
+/** Migawka stołu od hosta. Serwer nie zagląda do środka, tylko rozsyła. */
+export type GameSnapshot = Record<string, unknown>;
 
 export type ErrorReason =
   | 'invalid-json'
@@ -24,16 +36,30 @@ export type ErrorReason =
   | 'nick-taken'
   | 'room-not-found'
   | 'room-full'
+  | 'room-started'
+  | 'room-too-small'
   | 'already-in-room'
+  | 'already-started'
   | 'not-in-room'
+  | 'not-started'
+  | 'not-host'
   | 'too-many-rooms'
   | 'internal';
+
+export type GameEndReason = 'host-ended' | 'host-left';
 
 export type ClientMessage =
   | { type: 'ping'; id: string | number }
   | { type: 'create'; nick: string }
   | { type: 'join'; code: string; nick: string }
-  | { type: 'leave' };
+  | { type: 'leave' }
+  /** Tylko host: start gry (od teraz pokój jest zamknięty). */
+  | { type: 'start' }
+  /** Tylko host: koniec gry, pokój wraca do poczekalni. */
+  | { type: 'end' }
+  | { type: 'game-action'; action: GameAction }
+  /** Tylko host: migawka stołu do rozesłania. */
+  | { type: 'game-state'; snapshot: GameSnapshot };
 
 export type ServerMessage =
   | { type: 'hello'; version: string }
@@ -42,6 +68,12 @@ export type ServerMessage =
   | { type: 'room'; room: RoomView; youId: string }
   /** Potwierdzenie `leave`: gracz nie jest już w żadnym pokoju. */
   | { type: 'left' }
+  /** Do hosta: akcja gracza `from` (id ustawia serwer, nie klient). */
+  | { type: 'game-action'; from: string; action: GameAction }
+  /** Do wszystkich w pokoju: migawka od hosta. */
+  | { type: 'game-state'; snapshot: GameSnapshot }
+  /** Do pozostałych: gra się skończyła (host zakończył albo wyszedł). */
+  | { type: 'game-ended'; reason: GameEndReason }
   | { type: 'error'; reason: ErrorReason };
 
 /** Teksty z sieci są obcinane, zanim trafią dalej – walidacja i tak odrzuci za długie. */
@@ -49,6 +81,28 @@ const MAX_FIELD_LENGTH = 64;
 
 const text = (value: unknown): string | null =>
   typeof value === 'string' ? value.slice(0, MAX_FIELD_LENGTH) : null;
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+function parseGameAction(value: unknown): GameAction | null {
+  if (!isPlainObject(value)) return null;
+  switch (value.kind) {
+    case 'answer': {
+      const answer = text(value.text);
+      return answer === null ? null : { kind: 'answer', text: answer };
+    }
+    case 'pick':
+    case 'blindPass': {
+      const targetId = text(value.targetId);
+      return targetId === null ? null : { kind: value.kind, targetId };
+    }
+    case 'accept':
+      return { kind: 'accept' };
+    default:
+      return null;
+  }
+}
 
 /** Sprawdza wiadomość od klienta. Zwraca opis błędu zamiast rzucać – zła wiadomość nie może wywrócić serwera. */
 export function parseClientMessage(raw: string): ClientMessage | { error: ErrorReason } {
@@ -79,6 +133,19 @@ export function parseClientMessage(raw: string): ClientMessage | { error: ErrorR
     }
     case 'leave':
       return { type: 'leave' };
+    case 'start':
+      return { type: 'start' };
+    case 'end':
+      return { type: 'end' };
+    case 'game-action': {
+      const action = parseGameAction(message.action);
+      if (!action) return { error: 'missing-field' };
+      return { type: 'game-action', action };
+    }
+    case 'game-state': {
+      if (!isPlainObject(message.snapshot)) return { error: 'missing-field' };
+      return { type: 'game-state', snapshot: message.snapshot };
+    }
     default:
       return { error: 'unknown-type' };
   }

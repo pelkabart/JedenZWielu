@@ -5,9 +5,10 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { BackButton } from '@/components/home/BackButton';
 import { CartoonBackground } from '@/components/home/CartoonBackground';
 import { MenuButton } from '@/components/home/MenuButton';
+import { MultiplayerBoard } from '@/components/multiplayer/MultiplayerBoard';
 import { PlayerSlots } from '@/components/multiplayer/PlayerSlots';
 import { colors } from '@/constants/theme';
-import { MAX_PLAYERS } from '@/multiplayer/protocol';
+import { MAX_PLAYERS, MIN_PLAYERS_TO_START } from '@/multiplayer/protocol';
 import { roomClient } from '@/multiplayer/roomStore';
 
 export default function LobbyScreen() {
@@ -42,6 +43,14 @@ export default function LobbyScreen() {
       unlisten();
     };
   }, [navigation]);
+
+  // Gra w toku zajmuje cały ekran; nie zmieniamy trasy, bo odmontowanie poczekalni zamknęłoby połączenie.
+  if (state.status === 'in-room' && state.room.started) {
+    return <MultiplayerBoard room={state.room} youId={state.youId} />;
+  }
+
+  const isHost = state.status === 'in-room' && state.room.players.find((p) => p.host)?.id === state.youId;
+  const enoughPlayers = state.status === 'in-room' && state.room.players.length >= MIN_PLAYERS_TO_START;
 
   return (
     <View style={styles.container}>
@@ -82,6 +91,21 @@ export default function LobbyScreen() {
               </Text>
             </View>
             <PlayerSlots players={state.room.players} youId={state.youId} maxPlayers={MAX_PLAYERS} />
+            {isHost ? (
+              <>
+                <MenuButton
+                  label="Zagraj"
+                  color={colors.solo}
+                  baseColor={colors.soloBase}
+                  width={220}
+                  disabled={!enoughPlayers}
+                  onPress={() => roomClient.startGame()}
+                />
+                {!enoughPlayers && <Text style={styles.info}>Czekamy na drugiego gracza, żeby zacząć.</Text>}
+              </>
+            ) : (
+              <Text style={styles.info}>Czekamy, aż prowadzący zacznie grę.</Text>
+            )}
             <MenuButton label="Wyjdź" color={colors.extras} baseColor={colors.extrasBase} width={200} onPress={() => roomClient.leave()} />
           </>
         )}

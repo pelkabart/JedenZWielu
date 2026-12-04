@@ -44,6 +44,7 @@ describe('RoomRegistry', () => {
     expect(created.code).toMatch(new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`));
     expect(registry.view(created.code)).toEqual({
       code: created.code,
+      started: false,
       players: [{ id: created.playerId, nick: 'Bartek', host: true }],
     });
   });
@@ -123,7 +124,7 @@ describe('RoomRegistry', () => {
     if (!host.ok) throw new Error();
     registry.join(host.code, 'Ola');
     registry.join(host.code, 'Ela');
-    expect(registry.leave(host.playerId)).toEqual({ code: host.code, removed: false });
+    expect(registry.leave(host.playerId)).toEqual({ code: host.code, removed: false, gameEnded: false });
     expect(registry.view(host.code)?.players.map((p) => [p.nick, p.host])).toEqual([
       ['Ola', true],
       ['Ela', false],
@@ -134,7 +135,7 @@ describe('RoomRegistry', () => {
     const registry = new RoomRegistry({ random: () => 0 });
     const host = registry.create('Ala');
     if (!host.ok) throw new Error();
-    expect(registry.leave(host.playerId)).toEqual({ code: host.code, removed: true });
+    expect(registry.leave(host.playerId)).toEqual({ code: host.code, removed: true, gameEnded: false });
     expect(registry.roomCount()).toBe(0);
     expect(registry.view(host.code)).toBeNull();
     expect(registry.create('Ola')).toMatchObject({ ok: true, code: host.code });

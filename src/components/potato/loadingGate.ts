@@ -6,6 +6,9 @@ const log = createLogger('ladowanie');
 /** Najdłużej tyle czeka ekran ładowania; potem gra rusza z tym, co jest. */
 export const LOADING_TIMEOUT_MS = 10_000;
 
+/** Id prowadzącego w kluczach klatek ekranu ładowania. */
+export const HOST_LOAD_ID = 'host';
+
 /** Klucz jednej klatki skórki: `<id postaci>:<klatka>`. */
 export const frameKey = (ownerId: string, frame: string) => `${ownerId}:${frame}`;
 

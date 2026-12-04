@@ -2,6 +2,8 @@ import type { ErrorReason, RoomView } from './protocol';
 
 /** Tyle miejsc co w trybie jednoosobowym (człowiek + 4 boty), żeby potem podpiąć ten sam ekran gry. */
 export const MAX_PLAYERS = 5;
+/** Najmniej graczy, żeby wystartować grę (reszta stołu to boty). */
+export const MIN_PLAYERS_TO_START = 2;
 export const CODE_LENGTH = 5;
 /** Bez 0/O i 1/I – kod przepisuje się z ekranu kolegi. */
 export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -32,9 +34,19 @@ interface Room {
   code: string;
   /** Kolejność dołączenia; pierwszy jest hostem, więc po jego wyjściu koronę dostaje najdłużej obecny. */
   members: Member[];
+  /** Gra trwa: pokój jest zamknięty dla nowych graczy, a host rozsyła migawki. */
+  started: boolean;
 }
 
 export type Joined = { ok: true; code: string; playerId: string } | { ok: false; reason: ErrorReason };
+export type Result = { ok: true; code: string } | { ok: false; reason: ErrorReason };
+
+export interface LeaveResult {
+  code: string;
+  removed: boolean;
+  /** Host wyszedł w trakcie gry: gra się skończyła. */
+  gameEnded: boolean;
+}
 
 export interface RoomRegistryOptions {
   /** Liczba z [0, 1); w testach podstawiamy przewidywalną. */
@@ -63,7 +75,7 @@ export class RoomRegistry {
     const code = this.freeCode();
     if (!code) return { ok: false, reason: 'internal' };
     const id = this.newPlayerId();
-    this.rooms.set(code, { code, members: [{ id, nick }] });
+    this.rooms.set(code, { code, members: [{ id, nick }], started: false });
     this.playerRoom.set(id, code);
     return { ok: true, code, playerId: id };
   }
@@ -73,6 +85,7 @@ export class RoomRegistry {
     if (!nick) return { ok: false, reason: 'nick-invalid' };
     const room = this.rooms.get(normalizeCode(rawCode));
     if (!room) return { ok: false, reason: 'room-not-found' };
+    if (room.started) return { ok: false, reason: 'room-started' };
     if (room.members.length >= MAX_PLAYERS) return { ok: false, reason: 'room-full' };
     const lower = nick.toLocaleLowerCase('pl');
     if (room.members.some((m) => m.nick.toLocaleLowerCase('pl') === lower)) return { ok: false, reason: 'nick-taken' };
@@ -82,25 +95,66 @@ export class RoomRegistry {
     return { ok: true, code: room.code, playerId: id };
   }
 
-  /** Usuwa gracza. Zwraca kod pokoju (albo `null`, gdy gracza nie było) i czy pokój po tym zniknął. */
-  leave(playerId: string): { code: string; removed: boolean } | null {
+  /** Usuwa gracza. Zwraca kod pokoju (albo `null`, gdy gracza nie było), czy pokój zniknął i czy odejście zakończyło grę. */
+  leave(playerId: string): LeaveResult | null {
     const code = this.playerRoom.get(playerId);
     if (!code) return null;
     this.playerRoom.delete(playerId);
     const room = this.rooms.get(code);
-    if (!room) return { code, removed: true };
+    if (!room) return { code, removed: true, gameEnded: false };
+    const wasHost = room.members[0]?.id === playerId;
     room.members = room.members.filter((m) => m.id !== playerId);
+    const gameEnded = wasHost && room.started;
+    if (gameEnded) room.started = false;
     if (room.members.length === 0) {
       this.rooms.delete(code);
-      return { code, removed: true };
+      return { code, removed: true, gameEnded };
     }
-    return { code, removed: false };
+    return { code, removed: false, gameEnded };
+  }
+
+  /** Host rusza grę. Wymaga, by nadawca był hostem, pokój nie grał i miał co najmniej dwóch graczy. */
+  start(playerId: string): Result {
+    const room = this.roomOf(playerId);
+    if (!room) return { ok: false, reason: 'not-in-room' };
+    if (room.members[0].id !== playerId) return { ok: false, reason: 'not-host' };
+    if (room.started) return { ok: false, reason: 'already-started' };
+    if (room.members.length < MIN_PLAYERS_TO_START) return { ok: false, reason: 'room-too-small' };
+    room.started = true;
+    return { ok: true, code: room.code };
+  }
+
+  /** Host kończy grę; pokój wraca do poczekalni. */
+  end(playerId: string): Result {
+    const room = this.roomOf(playerId);
+    if (!room) return { ok: false, reason: 'not-in-room' };
+    if (room.members[0].id !== playerId) return { ok: false, reason: 'not-host' };
+    if (!room.started) return { ok: false, reason: 'not-started' };
+    room.started = false;
+    return { ok: true, code: room.code };
+  }
+
+  /** Czy gracz jest w pokoju, który właśnie gra. Akcje gry wymagają tego. */
+  inStartedGame(playerId: string): { ok: true; code: string } | { ok: false; reason: ErrorReason } {
+    const room = this.roomOf(playerId);
+    if (!room) return { ok: false, reason: 'not-in-room' };
+    if (!room.started) return { ok: false, reason: 'not-started' };
+    return { ok: true, code: room.code };
+  }
+
+  /** Id hosta pokoju (pierwszy członek) albo `null`. */
+  hostOf(code: string): string | null {
+    return this.rooms.get(code)?.members[0]?.id ?? null;
   }
 
   view(code: string): RoomView | null {
     const room = this.rooms.get(code);
     if (!room) return null;
-    return { code, players: room.members.map((m, i) => ({ id: m.id, nick: m.nick, host: i === 0 })) };
+    return {
+      code,
+      started: room.started,
+      players: room.members.map((m, i) => ({ id: m.id, nick: m.nick, host: i === 0 })),
+    };
   }
 
   /** Id graczy w pokoju (do rozesłania stanu). */
@@ -110,6 +164,11 @@ export class RoomRegistry {
 
   roomCount(): number {
     return this.rooms.size;
+  }
+
+  private roomOf(playerId: string): Room | null {
+    const code = this.playerRoom.get(playerId);
+    return code ? this.rooms.get(code) ?? null : null;
   }
 
   private newPlayerId(): string {

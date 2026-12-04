@@ -65,6 +65,12 @@ interface MainStep {
   armedAt: number | null;
 }
 
+/**
+ * Kiedy gra kończy się przed czasem, bo ludzie odpadli. `any`: pierwszy odpadły człowiek (solo).
+ * `all`: dopiero gdy odpadną wszyscy ludzie (multiplayer, gdzie reszta stołu gra dalej).
+ */
+export type HumanEnd = 'any' | 'all';
+
 export interface PotatoControllerOptions {
   game: PotatoState;
   difficulty: Difficulty;
@@ -72,6 +78,7 @@ export interface PotatoControllerOptions {
   clock?: Clock;
   pacing?: Partial<PotatoPacing>;
   getProfile?: (botId: string) => BotProfile;
+  humanEnd?: HumanEnd;
 }
 
 /**
@@ -87,6 +94,7 @@ export class PotatoController {
   private readonly getProfile: (botId: string) => BotProfile;
   private readonly difficulty: Difficulty;
   private readonly rules: Rules;
+  private readonly humanEnd: HumanEnd;
   /** Jeden slot na kolejny krok gry (odpowiedź, nakładka, tura). */
   private timer: unknown = null;
   /** Krok gry czekający na upływ czasu (albo na ciszę lektora / koniec pauzy). */
@@ -103,12 +111,13 @@ export class PotatoController {
   /** Czy gra jest uruchomiona (między `start` a `stop`). */
   private running = false;
 
-  constructor({ game, difficulty, rng, clock = realClock, pacing, getProfile = getBotProfile }: PotatoControllerOptions) {
+  constructor({ game, difficulty, rng, clock = realClock, pacing, getProfile = getBotProfile, humanEnd = 'any' }: PotatoControllerOptions) {
     this.difficulty = difficulty;
     this.rng = rng;
     this.clock = clock;
     this.pacing = { ...DEFAULT_POTATO_PACING, ...pacing };
     this.getProfile = getProfile;
+    this.humanEnd = humanEnd;
     this.rules = { answerTimeMs: DIFFICULTY_PRESETS[difficulty].answerTimeMs };
     this.view = {
       game,
@@ -393,8 +402,8 @@ export class PotatoController {
       return;
     }
     // Bez człowieka nie ma po co grać dalej: od razu wyniki.
-    if (this.view.game.phase !== 'finished' && this.view.game.players.some((p) => p.isHuman && p.eliminated)) {
-      log.info('Gracz odpadł, koniec gry', { phase: this.view.game.phase });
+    if (this.view.game.phase !== 'finished' && this.humanGameOver()) {
+      log.info('Gracz odpadł, koniec gry', { phase: this.view.game.phase, humanEnd: this.humanEnd });
       this.apply({ type: 'endEarly' });
     }
     const game = this.view.game;
@@ -410,6 +419,13 @@ export class PotatoController {
     }
     this.update({ overlay: null });
     this.takeTurn();
+  }
+
+  /** Czy ludzie odpadli tak, że gra ma się skończyć przed czasem (zob. `HumanEnd`). */
+  private humanGameOver(): boolean {
+    const humans = this.view.game.players.filter((p) => p.isHuman);
+    if (this.humanEnd === 'any') return humans.some((p) => p.eliminated);
+    return humans.length > 0 && humans.every((p) => p.eliminated);
   }
 
   // ---------- sprint ----------

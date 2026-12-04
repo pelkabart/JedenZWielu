@@ -43,6 +43,12 @@ Krótki spis dla szybkiej pracy, a nie dokumentacja. Aktualizuj go, gdy dochodzi
 | Test połączenia z serwerem | `backend/serverHealth.ts`, `backend/serverUrl.ts` |
 | Multiplayer: ekrany nick / kod / poczekalnia | `app/multiplayer/` (`index.tsx`, `join.tsx`, `lobby.tsx`), `components/multiplayer/` (`TextField`, `PlayerSlots`, `lobbySlots.ts`) |
 | Multiplayer: połączenie, stan, komunikaty błędów | `multiplayer/RoomClient.ts` (singleton w `roomStore.ts`), nick `nick.ts` + `nickStore.ts`, kod `roomCode.ts` |
+| Multiplayer: gra w pokoju (start, plansza w poczekalni) | `components/multiplayer/MultiplayerBoard.tsx` (host / gość), `app/multiplayer/lobby.tsx` (przycisk „Zagraj”) |
+| Multiplayer: po stronie hosta (sprawdzanie tury, migawki) | `multiplayer/game/hostGame.ts`, menedżer `multiplayer/game/multiplayerGame.ts` (singleton w `roomStore.ts`) |
+| Multiplayer: po stronie gościa (widok z migawki, przesunięcie czasu) | `multiplayer/game/remoteGame.ts`, `multiplayer/game/snapshot.ts` |
+| Multiplayer: stół (ludzie + boty na 5 miejsc), skórki przy stole | `game/potato/multiplayer.ts`, `multiplayer/game/gameSkins.ts` |
+| Plansza gry (wspólna dla solo i multiplayer) | `components/potato/PotatoBoard.tsx`; solo: `components/potato/PotatoGame.tsx` |
+| Lektor i ładowanie na hoście (wspólne dla solo i multiplayer) | `hooks/useNarratedGame.ts` |
 | Protokół wiadomości (dwie kopie, zmieniaj obie) | `server/src/protocol.ts` i `src/multiplayer/protocol.ts` |
 | Pokoje na serwerze (kody, limit 5, host, limit pokoi) | `server/src/rooms.ts`; połączenia, heartbeat: `server/src/app.ts` |
 | Budowa obrazu serwera, wdrożenie | `.github/workflows/server-image.yml`, `docs/backend-azure-instrukcja.md` |
@@ -54,7 +60,9 @@ Krótki spis dla szybkiej pracy, a nie dokumentacja. Aktualizuj go, gdy dochodzi
 - Lektor: `narration/__tests__/potato-narrator-test.ts`, `narration-integration-test.ts`.
 - Głośność: `settings/__tests__/VolumeStore-test.ts`, `volume-integration-test.ts`, `audio/__tests__/volume-test.ts`.
 - Skórki: `skins/__tests__/` (`real-assets-test.ts` sprawdza prawdziwe pliki).
-- Multiplayer: `multiplayer/__tests__/RoomClient-test.ts`, `nick-test.ts`, `roomStore-integration-test.ts` (kilka klientów + atrapa serwera z `multiplayer/testing/`), `components/multiplayer/__tests__/lobbySlots-test.ts`.
+- Multiplayer: `multiplayer/__tests__/RoomClient-test.ts`, `RoomClient-game-test.ts` (wiadomości gry, walidacja), `nick-test.ts`, `roomStore-integration-test.ts` (kilka klientów + atrapa serwera z `multiplayer/testing/`), `components/multiplayer/__tests__/lobbySlots-test.ts`.
+- Gra w pokoju: `multiplayer/game/__tests__/hostGame-test.ts` (kto może co), `remoteGame-test.ts` (widok gościa, migawka, skórki), `multiplayerGame-test.ts` (zdarzenia, zwalnianie), `game-integration-test.ts` (host i gość w jednym procesie). Stół: `game/potato/__tests__/multiplayer-test.ts`, `multiplayer-controller-test.ts` (koniec gry przy odpadnięciu ludzi).
+- Serwer gry: `server/src/__tests__/game-rooms.test.ts` (reguły startu, końca i wyjścia), `game-app.test.ts` (prawdziwe sockety: kto może wysłać co).
 - Serwer (osobno, `cd server && npm test`): `server/src/__tests__/rooms.test.ts`, `app.test.ts` (prawdziwe sockety).
 - Pomocnicze funkcje testów: `game/testing/`, `narration/testing/`, `skins/testing/`, `speech/testing/`, `categories/testing/`, `multiplayer/testing/`.
 - Uwaga: testy silnika i sterownika używają `POTATO.*` albo konkretnych liczb (np. lifeBonus 20). Zmiana zasad wymaga poprawek w `potato-test`, `controller-test` i asercjach w `integration-test`.

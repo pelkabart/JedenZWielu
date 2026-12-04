@@ -1,9 +1,15 @@
 import { normalizeServerUrl, SERVER_TIMEOUT_MS } from '@/backend/serverHealth';
 import { createLogger } from '@/lib/log';
 
-import { parseServerMessage, type ClientMessage, type RoomView } from './protocol';
+import { parseServerMessage, type ClientMessage, type GameAction, type GameEndReason, type GameSnapshot, type RoomView } from './protocol';
 
 const log = createLogger('multiplayer');
+
+/** Zdarzenia gry od serwera: akcje gości (tylko host) i migawki stołu (wszyscy). */
+export type GameEvent =
+  | { type: 'action'; from: string; action: GameAction }
+  | { type: 'state'; snapshot: GameSnapshot }
+  | { type: 'ended'; reason: GameEndReason };
 
 /** Tyle z WebSocketu, ile używamy. React Native ma go wbudowanego; w testach podstawiamy atrapę. */
 export interface SocketLike {
@@ -38,6 +44,11 @@ const MESSAGES: Record<string, string> = {
   'server-restart': 'Serwer został zrestartowany i pokój zniknął. Utwórz nowy.',
   'room-not-found': 'Nie ma pokoju o tym kodzie. Sprawdź kod.',
   'room-full': 'Ten pokój jest już pełny.',
+  'room-started': 'W tym pokoju gra już trwa. Dołącz do innego albo poczekaj.',
+  'room-too-small': 'Do startu gry potrzeba co najmniej dwóch graczy.',
+  'already-started': 'Gra już trwa.',
+  'not-started': 'Gra nie trwa.',
+  'not-host': 'Tylko prowadzący może to zrobić.',
   'nick-taken': 'Ktoś w tym pokoju ma już taki nick. Wybierz inny.',
   'nick-invalid': 'Nick musi mieć od 2 do 16 znaków.',
   'too-many-rooms': 'Serwer ma teraz za dużo pokoi. Spróbuj za chwilę.',
@@ -71,6 +82,7 @@ export class RoomClient {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private generation = 0;
   private readonly listeners = new Set<() => void>();
+  private readonly gameListeners = new Set<(event: GameEvent) => void>();
   private readonly timeoutMs: number;
 
   constructor(private readonly options: RoomClientOptions) {
@@ -84,6 +96,14 @@ export class RoomClient {
     };
   };
 
+  /** Zdarzenia gry (akcje, migawki, koniec). Zwraca funkcję odpinającą. */
+  subscribeGame = (listener: (event: GameEvent) => void) => {
+    this.gameListeners.add(listener);
+    return () => {
+      this.gameListeners.delete(listener);
+    };
+  };
+
   getState = (): RoomState => this.state;
 
   create(nick: string) {
@@ -92,6 +112,26 @@ export class RoomClient {
 
   join(code: string, nick: string) {
     this.start('join', { type: 'join', code, nick });
+  }
+
+  /** Tylko host: rusza gra. Serwer zamyka pokój dla nowych graczy. */
+  startGame() {
+    this.sendInRoom({ type: 'start' });
+  }
+
+  /** Tylko host: kończy grę; pokój wraca do poczekalni. */
+  endGame() {
+    this.sendInRoom({ type: 'end' });
+  }
+
+  /** Akcja gracza (odpowiedź, wskazanie…) do hosta. */
+  sendGameAction(action: GameAction) {
+    this.sendInRoom({ type: 'game-action', action });
+  }
+
+  /** Tylko host: migawka stołu dla wszystkich. */
+  sendGameState(snapshot: GameSnapshot) {
+    this.sendInRoom({ type: 'game-state', snapshot });
   }
 
   /** Wychodzi z pokoju (albo przerywa łączenie) i zamyka połączenie. Można wołać wielokrotnie. */
@@ -163,6 +203,16 @@ export class RoomClient {
             log.warn('Błąd od serwera w pokoju', { reason: parsed.reason });
           }
           return;
+        case 'game-action':
+          this.emitGame({ type: 'action', from: parsed.from, action: parsed.action });
+          return;
+        case 'game-state':
+          this.emitGame({ type: 'state', snapshot: parsed.snapshot });
+          return;
+        case 'game-ended':
+          log.info('Koniec gry', { reason: parsed.reason });
+          this.emitGame({ type: 'ended', reason: parsed.reason });
+          return;
         case 'pong':
         case 'left':
           return;
@@ -187,6 +237,19 @@ export class RoomClient {
   private fail(action: RoomAction | null, reason: string) {
     this.dispose();
     this.setState({ status: 'error', action, reason, message: messageFor(reason) });
+  }
+
+  /** Wysyła, tylko gdy jesteśmy w pokoju. Poza pokojem wiadomość gry nie ma dokąd pójść. */
+  private sendInRoom(message: ClientMessage) {
+    if (this.state.status !== 'in-room' || !this.socket) {
+      log.warn('Wiadomość poza pokojem', { type: message.type });
+      return;
+    }
+    this.sendRaw(this.socket, message);
+  }
+
+  private emitGame(event: GameEvent) {
+    for (const listener of this.gameListeners) listener(event);
   }
 
   private sendRaw(socket: SocketLike, message: ClientMessage) {

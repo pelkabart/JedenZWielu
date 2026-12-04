@@ -69,7 +69,8 @@ Spis treści:
 | Ekran ładowania gry: czeka na skórki postaci i lektora (próbna synteza), najdłużej 10 s | zrobione, testy automatyczne; do sprawdzenia na telefonie |
 | Lektor czyta na planszy rundy tylko tytuł, zasady są tylko napisane | zrobione, testy automatyczne |
 | Multiplayer, etap 1: MultiPlayer → nick → „Stwórz grę” (serwer losuje 5-znakowy kod) albo „Dołącz do gry” (wpisanie kodu); poczekalnia z listą graczy na żywo (maks. 5, korona hosta, wolne miejsca); pokoje w pamięci serwera, heartbeat, przekazanie hosta; obraz serwera budowany przez GitHub Actions do GHCR, kontener na Azure w regionie `austriaeast` | zrobione, testy automatyczne (aplikacja i serwer na prawdziwych socketach), serwer wdrożony, smoke create + join na Azure przechodzi; do sprawdzenia na dwóch telefonach |
-| Razem testów automatycznych | 786 (+ 67 w `server/`) |
+| Multiplayer, etap 2: gra w pokoju. Host startuje grę (min. 2 osoby), boty dopełniają stół do 5 miejsc, goście odpowiadają i wskazują przez serwer, a telefon hosta prowadzi grę (sterownik, boty, lektor). Migawki stołu bez talii pytań, skórki przydziela host, koniec gry przez hosta albo gdy host wyjdzie | zrobione, testy automatyczne (aplikacja: stół, sterownik, host, gość, menedżer, test integracyjny host + gość; serwer: reguły i prawdziwe sockety); do sprawdzenia na dwóch telefonach |
+| Razem testów automatycznych | 839 (+ 89 w `server/`) |
 | Pierwsza rozgrywka na telefonie (Expo Go) | zrobione, poprawki wprowadzone |
 | Grafiki pulpitów | czekamy na grafiki |
 
@@ -319,9 +320,18 @@ Testy uruchamiamy poleceniem `npm test` (Jest z presetem `jest-expo`). Same test
 | `multiplayer/__tests__/nick-test.ts` | 27 | nick (te same przypadki co na serwerze), kod pokoju (wielkie litery, bez 0/O/1/I), zapamiętany nick i błędy pliku |
 | `multiplayer/__tests__/roomStore-integration-test.ts` | 8 | testy integracyjne: kilku klientów i atrapa serwera z opóźnieniem sieci: wspólna lista, zły kod i zajęty nick, pełny pokój, przekazanie hosta, utrata zasięgu, restart serwera, logi `[multiplayer]` |
 | `components/multiplayer/__tests__/lobbySlots-test.ts` | 5 | miejsca w poczekalni: kolejność, puste miejsca, etykiety host/ty, za dużo graczy |
-| **Razem** (cały `npm test`, łącznie z plikami spoza tabeli) | **786** | |
+| `multiplayer/__tests__/RoomClient-game-test.ts` | 11 | wiadomości gry w formacie protokołu (start, koniec, akcja, migawka), poza pokojem nic nie leci, zdarzenia z serwera, po wyjściu cisza, walidacja wiadomości gry |
+| `multiplayer/game/__tests__/hostGame-test.ts` | 6 | host: migawka po każdej zmianie bez talii; kto może co (bot, gracz bez ziemniaka, wskazanie, zamknięcie planszy) |
+| `multiplayer/game/__tests__/remoteGame-test.ts` | 12 | gość: widok z migawki, przesunięcie czasu o różnicę zegarów, akcje do hosta, migawka z 751 pytaniami mieści się w 16 KiB, walidacja migawki, skórki z katalogu |
+| `multiplayer/game/__tests__/multiplayerGame-test.ts` | 9 | menedżer gry: start rozsyła migawkę, akcja gościa trafia do sterownika, drugi host nie tworzy nowej gry, zła migawka pominięta, koniec pokoju zwalnia grę |
+| `multiplayer/game/__tests__/game-integration-test.ts` | 3 | testy integracyjne: host i gość w jednym procesie, odpowiedź gościa wraca migawką, gość bez ziemniaka nic nie zmienia, skórki takie same u obu |
+| `game/potato/__tests__/multiplayer-test.ts` | 10 | stół multiplayer: zawsze 5 miejsc przy 1–5 ludziach, id i nicki z pokoju, miejsca 0–4, to samo ziarno = ten sam stół, ludzie na różnych miejscach, zła liczba ludzi |
+| `game/potato/__tests__/multiplayer-controller-test.ts` | 2 | koniec przy odpadnięciu człowieka: `any` (solo) kończy grę, `all` (multiplayer) gra dalej |
+| **Razem** (cały `npm test`, łącznie z plikami spoza tabeli) | **839** | |
 | `server/src/__tests__/app.test.ts` (osobno: `cd server && npm test`) | 38 | serwer: `/health`, 404, WebSocket ping-pong, zły JSON i nieznany typ bez zamykania, za duża wiadomość zamyka tylko jedno połączenie, zła ścieżka, zamknięcie kodem 1001; pokoje na prawdziwych socketach: 3 graczy, zły kod, zajęty nick, pełny pokój, `leave` i rozłączenie, heartbeat zrywa martwe połączenie, logi bez nicków |
 | `server/src/__tests__/rooms.test.ts` (osobno) | 29 | `RoomRegistry`: kody (alfabet, kolizje, brak pętli), limit 5 graczy, nick zajęty i zły, przekazanie hosta, pusty pokój znika, limit pokoi |
+| `server/src/__tests__/game-rooms.test.ts` (osobno) | 11 | reguły gry: start tylko przez hosta i od 2 osób, start dwa razy, dołączanie w trakcie gry, koniec gry, akcje tylko dla członków trwającej gry, wyjście hosta kończy grę, wyjście gościa nie |
+| `server/src/__tests__/game-app.test.ts` (osobno) | 11 | gra na prawdziwych socketach: start, `room-started`, akcja gościa dostaje id nadawcy od serwera, migawka do wszystkich, migawkę wysyła tylko host, zła akcja, koniec przez hosta, wyjście hosta → `game-ended` |
 
 Wszystkie testy przechodzą. Cały zestaw trwa ok. 40 sekund.
 
@@ -664,6 +674,15 @@ Po dodaniu `src/app/multiplayer/` `tsc` odrzucał `router.push('/multiplayer')`,
 
 **7.76. Aplikacja gościa wywracała się przy wejściu do poczekalni**
 Test na dwóch telefonach (dev buildy): gość wpisywał kod, u hosta przez chwilę pojawiał się nowy gracz i zaraz znikał, a u gościa wyskakiwał czerwony ekran błędu i aplikacja startowała od nowa. Log z `adb logcat` pokazał błąd natywny Fabric, a nie błąd JS: `IllegalStateException: addViewAt: cannot insert view [610] into parent [614]: View already has a parent`. Dotyczył widoków przycisku `MenuButton` na ekranie, którego `RNSScreen` był już odpięty (`parentTag=-1`). Gdy serwer przyjmował gracza, stan zmieniał się z „łączę” na „w pokoju” i ekran „Dołącz do gry” robił `router.replace` na poczekalnię. W tej samej klatce ten ekran jeszcze się przerysowywał: przycisk zmieniał napis z „Łączę…” na „Dołącz” i przestawał być wyłączony. Fabric dostawał zmiany widoków ekranu, który react-native-screens właśnie zdejmował. Wywrócony JS zamykał socket, więc serwer usuwał gościa z pokoju. Testy tego nie złapały, bo sprawdzają `RoomClient` i czyste funkcje, a nie natywne montowanie widoków. Rozwiązanie: ekran, który odchodzi, już się nie zmienia. Na ekranie dołączania „w pokoju” wygląda tak samo jak „łączę”. Poczekalnia pokazuje ostatni stan inny niż „idle” i nie czyści zawartości po wyjściu, a wyjście nawiguje tylko raz (flaga przy `beforeRemove`).
+
+**7.77. Testy serwera nie startowały i typy tras były stare**
+`server/npm test` kończył się błędem `Preset ts-jest not found`, bo w `server/` nie było `node_modules`. Pomógł `npm install` w tym katalogu. Drugi problem to typy tras: `.expo/types/router.d.ts` nie znał ekranów gry w poczekalni i `tsc` zgłaszał błąd na każdej ścieżce `/multiplayer…`. Tak jak w 7.75 wystarczyło uruchomić `npx expo start --offline` na chwilę. W obu przypadkach kod był poprawny, więc przy takich błędach najpierw sprawdzamy zależności i wygenerowane typy.
+
+**7.78. Zmiana kształtu pokoju wywróciła testy, a sterownik zakładał jednego człowieka**
+Dodanie pola `started` do `RoomView` wywróciło 8 testów klienta i 3 testy serwera, bo asercje porównywały cały obiekt (`toEqual`). Poprawiono dane testowe, a nie kod. Przy zmianie protokołu trzeba pamiętać o obu kopiach typów (`server/` i aplikacja). Przy projektowaniu gry w pokoju znaleźliśmy też, że sterownik kończył grę, gdy odpadł jakikolwiek człowiek (założenie z solo). W multiplayer grają dalej inni ludzie, więc dodaliśmy opcję `humanEnd: 'all'`. Solo zostało bez zmian, a oba tryby mają test. Ekran gry też nie mógł być osobną trasą: odmontowanie poczekalni wywołuje jej `beforeRemove`, a ten zamyka połączenie. Dlatego plansza renderuje się wewnątrz poczekalni, bez zmiany trasy.
+
+**7.79. Build APK pod BlueStacks: JDK 25 i `expo prebuild`**
+Do buildu release x86_64 użyliśmy `./gradlew assembleRelease -PreactNativeArchitectures=x86_64`. Z JDK 25 z Android Studio build padał na `react-native-worklets` (`configureCMakeRelWithDebInfo[x86_64]`). Przyczyną było ostrzeżenie JVM `A restricted method in java.lang.System has been called`, które narzędzie `prefab` wypisuje na stderr, a AGP traktuje to jako błąd. Flaga `--enable-native-access` w `GRADLE_OPTS` nie pomogła, bo `prefab` działa w osobnym procesie. Rozwiązaniem był JDK 17 z cache Gradle (`~/.gradle/jdks`). Jeden build (z JDK 17) został też przerwany przez system z powodu braku pamięci (16 GB RAM, Android Studio i inne programy otwarte); ponowny build z limitem pamięci przeszedł. Drugi błąd: `expo prebuild` zmienił skrypty `android`/`ios` w `package.json`. Cofnęliśmy tę zmianę, a folder `android/` jest w `.gitignore`.
 
 ## 8. Dalsze plany
 

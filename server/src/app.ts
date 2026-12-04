@@ -89,6 +89,14 @@ export function createApp({ version, now = Date.now, random, heartbeatMs = HEART
     }
   };
 
+  /** Ta sama wiadomość do każdego gracza w pokoju. */
+  const broadcastTo = (code: string, message: ServerMessage) => {
+    for (const playerId of rooms.playerIds(code)) {
+      const conn = byPlayer.get(playerId);
+      if (conn) send(conn, message);
+    }
+  };
+
   /** Wyjście z pokoju (na `leave` i przy rozłączeniu). Pozostali dostają nową listę. */
   const leaveRoom = (conn: Connection, why: 'leave' | 'disconnect') => {
     if (!conn.playerId) return;
@@ -103,7 +111,12 @@ export function createApp({ version, now = Date.now, random, heartbeatMs = HEART
       players: rooms.playerIds(result.code).length,
       removed: result.removed,
     });
-    if (!result.removed) broadcastRoom(result.code);
+    if (result.removed) return;
+    broadcastRoom(result.code);
+    if (result.gameEnded) {
+      roomLog.info('Gra przerwana: wyszedł host', { code: result.code });
+      broadcastTo(result.code, { type: 'game-ended', reason: 'host-left' });
+    }
   };
 
   const handle = (conn: Connection, message: ClientMessage) => {
@@ -111,6 +124,70 @@ export function createApp({ version, now = Date.now, random, heartbeatMs = HEART
       case 'ping':
         send(conn, { type: 'pong', id: message.id, serverTime: now() });
         return;
+      case 'start': {
+        if (!conn.playerId) {
+          send(conn, { type: 'error', reason: 'not-in-room' });
+          return;
+        }
+        const result = rooms.start(conn.playerId);
+        if (!result.ok) {
+          roomLog.info('Odmowa startu gry', { connectionId: conn.id, reason: result.reason });
+          send(conn, { type: 'error', reason: result.reason });
+          return;
+        }
+        roomLog.info('Gra wystartowała', { code: result.code, players: rooms.playerIds(result.code).length });
+        broadcastRoom(result.code);
+        return;
+      }
+      case 'end': {
+        if (!conn.playerId) {
+          send(conn, { type: 'error', reason: 'not-in-room' });
+          return;
+        }
+        const result = rooms.end(conn.playerId);
+        if (!result.ok) {
+          send(conn, { type: 'error', reason: result.reason });
+          return;
+        }
+        roomLog.info('Koniec gry', { code: result.code });
+        broadcastRoom(result.code);
+        broadcastTo(result.code, { type: 'game-ended', reason: 'host-ended' });
+        return;
+      }
+      case 'game-action': {
+        if (!conn.playerId) {
+          send(conn, { type: 'error', reason: 'not-in-room' });
+          return;
+        }
+        const check = rooms.inStartedGame(conn.playerId);
+        if (!check.ok) {
+          send(conn, { type: 'error', reason: check.reason });
+          return;
+        }
+        // Serwer dopisuje nadawcę z połączenia, więc klient nie może udać kogoś innego.
+        const hostId = rooms.hostOf(check.code);
+        const host = hostId ? byPlayer.get(hostId) : undefined;
+        if (host) send(host, { type: 'game-action', from: conn.playerId, action: message.action });
+        roomLog.debug('Akcja gry do hosta', { connectionId: conn.id, code: check.code, kind: message.action.kind });
+        return;
+      }
+      case 'game-state': {
+        if (!conn.playerId) {
+          send(conn, { type: 'error', reason: 'not-in-room' });
+          return;
+        }
+        const check = rooms.inStartedGame(conn.playerId);
+        if (!check.ok) {
+          send(conn, { type: 'error', reason: check.reason });
+          return;
+        }
+        if (rooms.hostOf(check.code) !== conn.playerId) {
+          send(conn, { type: 'error', reason: 'not-host' });
+          return;
+        }
+        broadcastTo(check.code, { type: 'game-state', snapshot: message.snapshot });
+        return;
+      }
       case 'create':
       case 'join': {
         if (conn.playerId) {

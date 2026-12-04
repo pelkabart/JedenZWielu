@@ -4,7 +4,7 @@ import { messageFor, RoomClient, toWebSocketUrl, type RoomState } from '../RoomC
 import { fakeSocketFactory } from '../testing/fakeSocket';
 
 const URL = 'https://jzw.example.azurecontainerapps.io/';
-const ROOM = { code: 'ABCDE', players: [{ id: 'p1', nick: 'Ala', host: true }] };
+const ROOM = { code: 'ABCDE', started: false, players: [{ id: 'p1', nick: 'Ala', host: true }] };
 
 function setup(serverUrl = URL) {
   const factory = fakeSocketFactory();
@@ -63,7 +63,7 @@ describe('RoomClient', () => {
     socket().open();
     socket().receive({ type: 'hello', version: '1' });
     socket().receive({ type: 'room', room: ROOM, youId: 'p1' });
-    const bigger = { code: 'ABCDE', players: [...ROOM.players, { id: 'p2', nick: 'Ola', host: false }] };
+    const bigger = { code: 'ABCDE', started: false, players: [...ROOM.players, { id: 'p2', nick: 'Ola', host: false }] };
     socket().receive({ type: 'room', room: bigger, youId: 'p1' });
     expect(client.getState()).toMatchObject({ status: 'in-room', room: bigger });
   });
@@ -220,7 +220,7 @@ describe('RoomClient', () => {
     client.create('TajnyNick');
     socket().open();
     socket().receive({ type: 'hello', version: '1' });
-    socket().receive({ type: 'room', room: { code: 'ABCDE', players: [{ id: 'p1', nick: 'TajnyNick', host: true }] }, youId: 'p1' });
+    socket().receive({ type: 'room', room: { code: 'ABCDE', started: false, players: [{ id: 'p1', nick: 'TajnyNick', host: true }] }, youId: 'p1' });
     const entries = getLogEntries().filter((e) => e.tag === 'multiplayer');
     expect(entries.some((e) => e.message === 'Jestem w pokoju')).toBe(true);
     expect(JSON.stringify(entries)).not.toContain('TajnyNick');

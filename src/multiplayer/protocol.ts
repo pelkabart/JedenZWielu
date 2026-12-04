@@ -5,6 +5,8 @@
 
 /** Miejsca w pokoju – tak jak `MAX_PLAYERS` w `server/src/rooms.ts`. */
 export const MAX_PLAYERS = 5;
+/** Najmniej graczy do startu gry – tak jak `MIN_PLAYERS_TO_START` w `server/src/rooms.ts`. */
+export const MIN_PLAYERS_TO_START = 2;
 
 export interface PlayerView {
   id: string;
@@ -14,20 +16,41 @@ export interface PlayerView {
 
 export interface RoomView {
   code: string;
+  started: boolean;
   players: PlayerView[];
 }
+
+/** Akcja gracza w grze; host sprawdza, czy nadawca może ją wykonać. */
+export type GameAction =
+  | { kind: 'answer'; text: string }
+  | { kind: 'pick'; targetId: string }
+  | { kind: 'blindPass'; targetId: string }
+  | { kind: 'accept' };
+
+/** Migawka stołu od hosta. Serwer jej nie czyta. */
+export type GameSnapshot = Record<string, unknown>;
+
+export type GameEndReason = 'host-ended' | 'host-left';
 
 export type ClientMessage =
   | { type: 'ping'; id: string | number }
   | { type: 'create'; nick: string }
   | { type: 'join'; code: string; nick: string }
-  | { type: 'leave' };
+  | { type: 'leave' }
+  | { type: 'start' }
+  | { type: 'end' }
+  | { type: 'game-action'; action: GameAction }
+  | { type: 'game-state'; snapshot: GameSnapshot };
 
 export type ServerMessage =
   | { type: 'hello'; version: string }
   | { type: 'pong'; id: string | number; serverTime: number }
   | { type: 'room'; room: RoomView; youId: string }
   | { type: 'left' }
+  /** Tylko do hosta: akcja gracza `from`. */
+  | { type: 'game-action'; from: string; action: GameAction }
+  | { type: 'game-state'; snapshot: GameSnapshot }
+  | { type: 'game-ended'; reason: GameEndReason }
   /** `reason` to np. `room-not-found`; nieznane powody też przepuszczamy (starszy klient, nowszy serwer). */
   | { type: 'error'; reason: string };
 
@@ -39,7 +62,29 @@ function isPlayer(value: unknown): value is PlayerView {
 }
 
 function isRoom(value: unknown): value is RoomView {
-  return isRecord(value) && typeof value.code === 'string' && Array.isArray(value.players) && value.players.every(isPlayer);
+  return (
+    isRecord(value) &&
+    typeof value.code === 'string' &&
+    typeof value.started === 'boolean' &&
+    Array.isArray(value.players) &&
+    value.players.every(isPlayer)
+  );
+}
+
+/** Sprawdza akcję gry (od gracza przez serwer do hosta). `null` = zły kształt. */
+export function parseGameAction(value: unknown): GameAction | null {
+  if (!isRecord(value)) return null;
+  switch (value.kind) {
+    case 'answer':
+      return typeof value.text === 'string' ? { kind: 'answer', text: value.text } : null;
+    case 'pick':
+    case 'blindPass':
+      return typeof value.targetId === 'string' ? { kind: value.kind, targetId: value.targetId } : null;
+    case 'accept':
+      return { kind: 'accept' };
+    default:
+      return null;
+  }
 }
 
 /** Sprawdza wiadomość od serwera. `null` = nie do użycia (zły JSON, nieznany typ, zły kształt). Nigdy nie rzuca. */
@@ -63,6 +108,14 @@ export function parseServerMessage(raw: unknown): ServerMessage | null {
       return isRoom(data.room) && typeof data.youId === 'string' ? { type: 'room', room: data.room, youId: data.youId } : null;
     case 'left':
       return { type: 'left' };
+    case 'game-action': {
+      const action = parseGameAction(data.action);
+      return typeof data.from === 'string' && action ? { type: 'game-action', from: data.from, action } : null;
+    }
+    case 'game-state':
+      return isRecord(data.snapshot) ? { type: 'game-state', snapshot: data.snapshot } : null;
+    case 'game-ended':
+      return data.reason === 'host-ended' || data.reason === 'host-left' ? { type: 'game-ended', reason: data.reason } : null;
     case 'error':
       return typeof data.reason === 'string' ? { type: 'error', reason: data.reason } : null;
     default:

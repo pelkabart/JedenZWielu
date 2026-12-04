@@ -22,7 +22,7 @@ export function fakeRoomServer({ version = 'test', latencyMs = 0, codes = ['ABCD
 
   const view = (code: string): RoomView | null => {
     const room = rooms.get(code);
-    return room ? { code, players: room.members.map((m, i) => ({ id: m.id, nick: m.nick, host: i === 0 })) } : null;
+    return room ? { code, started: false, players: room.members.map((m, i) => ({ id: m.id, nick: m.nick, host: i === 0 })) } : null;
   };
 
   const broadcast = (code: string) => {

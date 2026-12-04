@@ -5,7 +5,7 @@ Moduły aplikacji: `src/multiplayer/protocol.ts` (kopia typów), `nick.ts`, `roo
 Testy: `server/src/__tests__/rooms.test.ts`, `server/src/__tests__/app.test.ts`, `src/multiplayer/__tests__/`.
 Logi: serwer `{"tag":"serwer"}` / `{"tag":"pokoje"}`, aplikacja `[multiplayer]`.
 
-Zakres: gracz podaje nick, tworzy pokój (serwer losuje kod) albo dołącza kodem. Wszyscy w pokoju widzą na żywo listę graczy (maks. 5). Rozgrywki jeszcze nie ma.
+Zakres: gracz podaje nick, tworzy pokój (serwer losuje kod) albo dołącza kodem. Wszyscy w pokoju widzą na żywo listę graczy (maks. 5). Grę w pokoju opisuje osobno `multiplayer-rozgrywka.md`.
 
 ## Co może pójść nie tak i jak to zabezpieczamy
 

@@ -26,7 +26,8 @@ const FACE_IMAGE_SCALE = 1.9;
 type Props = {
   game: PotatoState;
   skins: Record<string, Skin | null | undefined>;
-  onPlayAgain: () => void;
+  /** Bez tego przycisku nie ma (gość w pokoju nie zaczyna nowej gry sam). */
+  onPlayAgain?: () => void;
   onMenu: () => void;
 };
 
@@ -77,7 +78,7 @@ export function Scoreboard({ game, skins, onPlayAgain, onMenu }: Props) {
         </View>
         {note && <Text style={styles.note}>{note}</Text>}
         <View style={styles.actions}>
-          <MenuButton label="Zagraj ponownie" color={colors.solo} baseColor={colors.soloBase} width={200} onPress={onPlayAgain} />
+          {onPlayAgain && <MenuButton label="Zagraj ponownie" color={colors.solo} baseColor={colors.soloBase} width={200} onPress={onPlayAgain} />}
           <MenuButton label="Menu" color={colors.multi} baseColor={colors.multiBase} width={140} onPress={onMenu} />
         </View>
       </View>
