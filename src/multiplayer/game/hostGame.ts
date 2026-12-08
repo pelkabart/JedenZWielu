@@ -5,7 +5,7 @@ import { createLogger } from '@/lib/log';
 import type { GameAction, GameSnapshot } from '@/multiplayer/protocol';
 
 import { skinIdsOf, type SkinIds } from './gameSkins';
-import { buildSnapshot } from './snapshot';
+import { buildSnapshot, type DeckInfo } from './snapshot';
 
 const log = createLogger('multiplayer-host');
 
@@ -26,6 +26,8 @@ export class HostGame {
     skins: SkinAssignment,
     private readonly send: (snapshot: GameSnapshot) => void,
     private readonly clock: Clock = realClock,
+    /** Kolejność talii w zestawie, żeby następny prowadzący odtworzył pytania. */
+    private readonly deck: DeckInfo = { order: [], questionCount: 0 },
   ) {
     this.skins = skins;
     this.skinIds = skinIdsOf(skins);
@@ -34,7 +36,7 @@ export class HostGame {
 
   /** Wysyła aktualny widok do wszystkich. Wołane przy każdej zmianie sterownika. */
   publish() {
-    this.send(buildSnapshot(this.controller.getView(), this.skinIds, this.clock.now()));
+    this.send(buildSnapshot(this.controller.getView(), this.skinIds, this.clock.now(), this.deck));
   }
 
   /** Akcja gracza `from` (serwer dopisał nadawcę). Zwraca `true`, gdy poszła do sterownika. */
@@ -63,6 +65,10 @@ export class HostGame {
       case 'accept':
         // Planszę rundy może zamknąć każdy człowiek przy stole, nie tylko trzymający ziemniaka.
         this.controller.acceptRound();
+        return true;
+      case 'sync':
+        // Gość wrócił po zerwaniu: wysyłamy aktualną migawkę do wszystkich, bez zmiany stanu gry.
+        this.publish();
         return true;
     }
   }

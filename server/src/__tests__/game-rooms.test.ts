@@ -71,24 +71,84 @@ describe('koniec gry', () => {
 });
 
 describe('wyjście w trakcie gry', () => {
-  it('host wychodzi w grze: gra się kończy, a korona przechodzi na następnego', () => {
+  it('host wychodzi w grze: gra trwa, a prowadzenie przechodzi na następnego', () => {
     const { registry, host, guest, code } = twoPlayers();
     registry.start(host.playerId);
-    expect(registry.leave(host.playerId)).toEqual({ code, removed: false, gameEnded: true });
+    expect(registry.leave(host.playerId)).toEqual({ code, removed: false, hostChanged: true });
     expect(registry.hostOf(code)).toBe(guest.playerId);
-    expect(registry.view(code)?.started).toBe(false);
+    expect(registry.view(code)?.started).toBe(true);
   });
 
   it('gość wychodzi w grze: gra trwa dalej (jego tura rozwiąże czas)', () => {
     const { registry, host, guest, code } = twoPlayers();
     registry.start(host.playerId);
-    expect(registry.leave(guest.playerId)).toEqual({ code, removed: false, gameEnded: false });
+    expect(registry.leave(guest.playerId)).toEqual({ code, removed: false, hostChanged: false });
     expect(registry.view(code)?.started).toBe(true);
   });
 
-  it('host wychodzi z poczekalni: nie ma czego kończyć', () => {
+  it('host wychodzi z poczekalni: prowadzenie nie zmienia się w trakcie gry, bo jej nie ma', () => {
     const { registry, host, code } = twoPlayers();
-    expect(registry.leave(host.playerId)).toEqual({ code, removed: false, gameEnded: false });
+    expect(registry.leave(host.playerId)).toEqual({ code, removed: false, hostChanged: false });
+  });
+});
+
+describe('zerwanie i powrót', () => {
+  it('zerwanie w grze zostawia miejsce: gracz jest oznaczony jako rozłączony', () => {
+    const { registry, host, guest, code } = twoPlayers();
+    registry.start(host.playerId);
+    expect(registry.detach(guest.playerId)).toBe(code);
+    expect(registry.view(code)?.players.find((p) => p.id === guest.playerId)?.connected).toBe(false);
+  });
+
+  it('poza grą zerwanie nie zostawia miejsca', () => {
+    const { registry, guest } = twoPlayers();
+    expect(registry.detach(guest.playerId)).toBeNull();
+  });
+
+  it('powrót z własnym tokenem przywraca miejsce', () => {
+    const { registry, host, guest, code } = twoPlayers();
+    registry.start(host.playerId);
+    registry.detach(guest.playerId);
+    expect(registry.reattach(code, guest.token)).toEqual({ ok: true, code, playerId: guest.playerId });
+    expect(registry.view(code)?.players.find((p) => p.id === guest.playerId)?.connected).toBe(true);
+  });
+
+  it('powrót z cudzym albo złym tokenem: resume-failed', () => {
+    const { registry, host, guest, code } = twoPlayers();
+    registry.start(host.playerId);
+    registry.detach(guest.playerId);
+    expect(registry.reattach(code, host.token)).toEqual({ ok: true, code, playerId: host.playerId });
+    expect(registry.reattach(code, 'zly-token')).toEqual({ ok: false, reason: 'resume-failed' });
+    expect(registry.reattach('ZZZZZ', guest.token)).toEqual({ ok: false, reason: 'resume-failed' });
+  });
+
+  it('host wraca przed przejęciem: zostaje hostem', () => {
+    const { registry, host, code } = twoPlayers();
+    registry.start(host.playerId);
+    registry.detach(host.playerId);
+    registry.reattach(code, host.token);
+    expect(registry.hostOf(code)).toBe(host.playerId);
+  });
+});
+
+describe('ustawienia pokoju: poziom i koniec gry', () => {
+  it('poziom w pokoju: tylko host, tylko w poczekalni', () => {
+    const { registry, host, guest, code } = twoPlayers();
+    expect(registry.view(code)?.difficulty).toBe('normal');
+    expect(registry.setDifficulty(guest.playerId, 'expert')).toEqual({ ok: false, reason: 'not-host' });
+    expect(registry.setDifficulty(host.playerId, 'expert')).toEqual({ ok: true, code });
+    expect(registry.view(code)?.difficulty).toBe('expert');
+    registry.start(host.playerId);
+    expect(registry.setDifficulty(host.playerId, 'easy')).toEqual({ ok: false, reason: 'already-started' });
+  });
+
+  it('kategoria i poziom przetrwają koniec gry', () => {
+    const { registry, host, code } = twoPlayers();
+    registry.setCategory(host.playerId, 'Historia');
+    registry.setDifficulty(host.playerId, 'easy');
+    registry.start(host.playerId);
+    registry.end(host.playerId);
+    expect(registry.view(code)).toMatchObject({ started: false, category: 'Historia', difficulty: 'easy' });
   });
 });
 

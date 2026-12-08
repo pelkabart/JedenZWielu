@@ -71,7 +71,8 @@ Spis treści:
 | Multiplayer, etap 1: MultiPlayer → nick → „Stwórz grę” (serwer losuje 5-znakowy kod) albo „Dołącz do gry” (wpisanie kodu); poczekalnia z listą graczy na żywo (maks. 5, korona hosta, wolne miejsca); pokoje w pamięci serwera, heartbeat, przekazanie hosta; obraz serwera budowany przez GitHub Actions do GHCR, kontener na Azure w regionie `austriaeast` | zrobione, testy automatyczne (aplikacja i serwer na prawdziwych socketach), serwer wdrożony, smoke create + join na Azure przechodzi; do sprawdzenia na dwóch telefonach |
 | Multiplayer, etap 2: gra w pokoju. Host startuje grę (min. 2 osoby), boty dopełniają stół do 5 miejsc, goście odpowiadają i wskazują przez serwer, a telefon hosta prowadzi grę (sterownik, boty, lektor). Migawki stołu bez talii pytań, skórki przydziela host, koniec gry przez hosta albo gdy host wyjdzie | zrobione, testy automatyczne (aplikacja: stół, sterownik, host, gość, menedżer, test integracyjny host + gość; serwer: reguły i prawdziwe sockety); do sprawdzenia na dwóch telefonach |
 | Multiplayer, etap 3: prowadzący wybiera kategorię w poczekalni (przycisk „Kategoria”, przełącza po kolei) i goście widzą jej nazwę (`set-category`); postać każdego gracza trafia do serwera (`set-skin`) i host ją stosuje przy starcie; gość widzi komunikat, gdy prowadzący wyszedł albo zakończył grę | zrobione, testy automatyczne (aplikacja: wybór kategorii, przydział postaci, komunikat o końcu; serwer: `set-skin`, `set-category`); do sprawdzenia na dwóch telefonach |
-| Razem testów automatycznych | 864 (+ 97 w `server/`) |
+| Multiplayer, etap 4: goście widzą kategorię i poziom na planszy; poziom wybiera prowadzący w poczekalni (`set-difficulty`, goście grają tym poziomem); powrót po zerwaniu w grze (miejsce czeka 30 s, sekret `token` tylko u właściciela, `resume`, `sync`); koniec gry: kategoria i poziom zostają, gość dostaje tekst o czekaniu; przejęcie prowadzenia, gdy host wyjdzie (talia jako numery pytań, `deckOrder`, gra trwa); lokalne statystyki gracza na telefonie (ekran z ustawień, najwyżej 200 gier) | zrobione, testy automatyczne (aplikacja: przejęcie, powrót, statystyki, poziom; serwer: poziom, token, zerwanie, `hostChanged`); do sprawdzenia na dwóch telefonach, także przerwanie sieci w trakcie gry |
+| Razem testów automatycznych | 904 (+ 112 w `server/`) |
 | Pierwsza rozgrywka na telefonie (Expo Go) | zrobione, poprawki wprowadzone |
 | Grafiki pulpitów | czekamy na grafiki |
 
@@ -325,16 +326,20 @@ Testy uruchamiamy poleceniem `npm test` (Jest z presetem `jest-expo`). Same test
 | `multiplayer/game/__tests__/hostGame-test.ts` | 6 | host: migawka po każdej zmianie bez talii; kto może co (bot, gracz bez ziemniaka, wskazanie, zamknięcie planszy) |
 | `multiplayer/game/__tests__/remoteGame-test.ts` | 12 | gość: widok z migawki, przesunięcie czasu o różnicę zegarów, akcje do hosta, migawka z 751 pytaniami mieści się w 16 KiB, walidacja migawki, skórki z katalogu |
 | `multiplayer/game/__tests__/multiplayerGame-test.ts` | 10 | menedżer gry: start rozsyła migawkę, akcja gościa trafia do sterownika, drugi host nie tworzy nowej gry, zła migawka pominięta, koniec pokoju zwalnia grę |
-| `components/multiplayer/__tests__/categoryChoice-test.ts` | 8 | wybór kategorii w poczekalni: wybrana zostaje, usunięta wraca do domyślnej, pusta lista, następna kategoria i zawijanie |
+| `components/multiplayer/__tests__/categoryChoice-test.ts` | 10 | wybór kategorii w poczekalni: wybrana zostaje, usunięta wraca do domyślnej, pusta lista, następna kategoria i zawijanie; poziom z pokoju (brak = normalny, cykl Łatwy → Normalny → Ekspert) |
 | `multiplayer/game/__tests__/gameSkins-test.ts` | 8 | postać gracza: wybór z puli, dwóch z tą samą skórką, nieznane id, bez wyboru, kolejność bez wyborów, boty, pusta pula |
 | `multiplayer/game/__tests__/game-integration-test.ts` | 3 | testy integracyjne: host i gość w jednym procesie, odpowiedź gościa wraca migawką, gość bez ziemniaka nic nie zmienia, skórki takie same u obu |
 | `game/potato/__tests__/multiplayer-test.ts` | 10 | stół multiplayer: zawsze 5 miejsc przy 1–5 ludziach, id i nicki z pokoju, miejsca 0–4, to samo ziarno = ten sam stół, ludzie na różnych miejscach, zła liczba ludzi |
 | `game/potato/__tests__/multiplayer-controller-test.ts` | 2 | koniec przy odpadnięciu człowieka: `any` (solo) kończy grę, `all` (multiplayer) gra dalej |
-| **Razem** (cały `npm test`, łącznie z plikami spoza tabeli) | **864** | |
+| `multiplayer/game/__tests__/takeover-test.ts` | 12 | kolejność talii w migawce (numery, zła liczba, za długa, stary host), przejęcie z tą samą talią i fazą, odmowa przy innych pytaniach, bez migawki, nowy host rozsyła migawkę, `sync` bez zmiany stanu, gość zapamiętuje talię, 2000 numerów w 16 KiB |
+| `multiplayer/__tests__/RoomClient-resume-test.ts` | 8 | zerwanie w grze: stan „łączę ponownie”, `resume` z sekretem, powrót i `sync`, zły sekret od razu błąd, po 3 próbach błąd, wyjście przerywa powrót, poza grą bez powrotu, stary serwer bez tokenu |
+| `multiplayer/__tests__/protocol-resume-test.ts` | 3 | `token` tylko gdy przyszedł, pole `connected` (zły typ odrzuca pokój), akcja `sync` |
+| `stats/__tests__/gameStats-test.ts` | 15 | statystyki: ten sam `gameId` nie dubluje, zapis z czasem, limit 200 wpisów, błąd zapisu nie psuje listy, uszkodzony plik to pusta lista, złe wpisy pomijane, podsumowanie, wynik tylko z migawki końcowej |
+| **Razem** (cały `npm test`, łącznie z plikami spoza tabeli) | **904** | |
 | `server/src/__tests__/app.test.ts` (osobno: `cd server && npm test`) | 38 | serwer: `/health`, 404, WebSocket ping-pong, zły JSON i nieznany typ bez zamykania, za duża wiadomość zamyka tylko jedno połączenie, zła ścieżka, zamknięcie kodem 1001; pokoje na prawdziwych socketach: 3 graczy, zły kod, zajęty nick, pełny pokój, `leave` i rozłączenie, heartbeat zrywa martwe połączenie, logi bez nicków |
 | `server/src/__tests__/rooms.test.ts` (osobno) | 29 | `RoomRegistry`: kody (alfabet, kolizje, brak pętli), limit 5 graczy, nick zajęty i zły, przekazanie hosta, pusty pokój znika, limit pokoi |
-| `server/src/__tests__/game-rooms.test.ts` (osobno) | 13 | reguły gry: start tylko przez hosta i od 2 osób, start dwa razy, dołączanie w trakcie gry, koniec gry, akcje tylko dla członków trwającej gry, wyjście hosta kończy grę, wyjście gościa nie; kategoria w pokoju: tylko host, tylko w poczekalni, nowy pokój bez kategorii |
-| `server/src/__tests__/game-app.test.ts` (osobno) | 17 | gra na prawdziwych socketach: start, `room-started`, akcja gościa dostaje id nadawcy od serwera, migawka do wszystkich, migawkę wysyła tylko host, zła akcja, koniec przez hosta, wyjście hosta → `game-ended` |
+| `server/src/__tests__/game-rooms.test.ts` (osobno) | 20 | reguły gry: start tylko przez hosta i od 2 osób, start dwa razy, dołączanie w trakcie gry, koniec gry, akcje tylko dla członków trwającej gry, wyjście hosta kończy grę, wyjście gościa nie; kategoria w pokoju: tylko host, tylko w poczekalni, nowy pokój bez kategorii |
+| `server/src/__tests__/game-app.test.ts` (osobno) | 25 | gra na prawdziwych socketach: start, `room-started`, akcja gościa dostaje id nadawcy od serwera, migawka do wszystkich, migawkę wysyła tylko host, zła akcja, koniec przez hosta, wyjście hosta → `game-ended` |
 
 Wszystkie testy przechodzą. Cały zestaw trwa ok. 40 sekund.
 
@@ -695,6 +700,18 @@ Dane testowe pokoju miały typ wywnioskowany z tablicy bez pola `skinId`, więc 
 
 **7.82. Hook po wczesnym `return` w poczekalni**
 Dodając do poczekalni efekt wysyłający kategorię, umieściłem go za warunkiem „gra trwa”, który kończy komponent wcześniej. Testy przechodziły, bo nie sprawdzają komponentów, ale `expo lint` zgłosił `react-hooks/rules-of-hooks`. Efekt przeniesiono nad wczesny `return`, a lint wrócił do stanu sprzed zmiany (zostaje tylko błąd `expo-document-picker`). Od tej pory po każdej zmianie w ekranie uruchamiamy lint, a nie tylko testy.
+
+**7.83. Zerwanie w grze kasowało partię u hosta**
+Przy pisaniu powrotu okazało się, że `MultiplayerGame` zwalniał grę, gdy stan pokoju nie był „w pokoju”. Podczas próby powrotu stan to `reconnecting`, więc plansza i zegary hosta przepadałyby przy pierwszej nieudanej próbie. Naprawa: gra żyje także w stanie `reconnecting`, a plansza zostaje z komunikatem „Łączę ponownie…”. Test automatyczny tego warunku nie obejmuje (to decyzja w `onRoomChange`), więc sprawdzone przez przegląd kodu.
+
+**7.84. Zmiana sygnatury migawki zepsuła testy**
+Migawka dostała kolejność talii (`deckOrder`, `questionCount`) jako czwarty argument. Stare testy wołały `buildSnapshot` z trzema argumentami i `tsc` zgłosił błąd w siedmiu miejscach. Naprawa: argument ma wartość domyślną (pusta talia), więc dotychczasowe wywołania nadal działają.
+
+**7.85. Nowa trasa `/stats` nie była w typach routera**
+Ekran statystyk dodany do `src/app/`, a `tsc` zgłosił, że `router.push('/stats')` nie jest znaną trasą. Typy tras (`typedRoutes`) generuje dopiero `expo start`. Naprawa: krótkie uruchomienie `npx expo start`, po którym `tsc` przechodzi. Po dodaniu każdego ekranu trzeba to powtórzyć.
+
+**7.86. Test przejęcia nie startował (za mało graczy)**
+Blok `describe` w teście przejęcia budował grę z dwoma graczami przy odczycie pliku, a silnik wymaga co najmniej trzech. Wyjątek padał przy zbieraniu testów, zanim ruszył którykolwiek. Naprawa: trzech graczy i budowa gry wewnątrz testu. Od tej pory dane testowe nie budują gry poza `it`.
 
 ## 8. Dalsze plany
 

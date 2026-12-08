@@ -8,12 +8,17 @@ export const MAX_PLAYERS = 5;
 /** Najmniej graczy do startu gry – tak jak `MIN_PLAYERS_TO_START` w `server/src/rooms.ts`. */
 export const MIN_PLAYERS_TO_START = 2;
 
+/** Poziom trudności w pokoju – tak jak `RoomDifficulty` w `server/src/protocol.ts`. */
+export type RoomDifficulty = 'easy' | 'normal' | 'expert';
+
 export interface PlayerView {
   id: string;
   nick: string;
   host: boolean;
   /** Wybrana postać (id skórki) albo `null`. Starszy serwer może jej nie wysłać: wtedy `undefined`. */
   skinId?: string | null;
+  /** `false` = połączenie zerwane w grze, miejsce czeka na powrót. Starszy serwer: `undefined` (traktujemy jak połączony). */
+  connected?: boolean;
 }
 
 export interface RoomView {
@@ -22,6 +27,8 @@ export interface RoomView {
   players: PlayerView[];
   /** Kategoria wybrana przez prowadzącego (`null` = jeszcze nie). Starszy serwer może jej nie wysłać. */
   category?: string | null;
+  /** Poziom z pokoju. Starszy serwer go nie wysyła: wtedy `normal`. */
+  difficulty?: RoomDifficulty;
 }
 
 /** Akcja gracza w grze; host sprawdza, czy nadawca może ją wykonać. */
@@ -29,7 +36,9 @@ export type GameAction =
   | { kind: 'answer'; text: string }
   | { kind: 'pick'; targetId: string }
   | { kind: 'blindPass'; targetId: string }
-  | { kind: 'accept' };
+  | { kind: 'accept' }
+  /** Gość wrócił po zerwaniu: host wysyła świeżą migawkę z numerami pytań. */
+  | { kind: 'sync' };
 
 /** Migawka stołu od hosta. Serwer jej nie czyta. */
 export type GameSnapshot = Record<string, unknown>;
@@ -43,6 +52,8 @@ export type ClientMessage =
   | { type: 'leave' }
   | { type: 'set-skin'; skinId: string | null }
   | { type: 'set-category'; name: string }
+  | { type: 'set-difficulty'; difficulty: RoomDifficulty }
+  | { type: 'resume'; code: string; token: string }
   | { type: 'start' }
   | { type: 'end' }
   | { type: 'game-action'; action: GameAction }
@@ -51,7 +62,8 @@ export type ClientMessage =
 export type ServerMessage =
   | { type: 'hello'; version: string }
   | { type: 'pong'; id: string | number; serverTime: number }
-  | { type: 'room'; room: RoomView; youId: string }
+  /** `token` (sekret do wznowienia) przychodzi tylko w wiadomości do jego właściciela. */
+  | { type: 'room'; room: RoomView; youId: string; token?: string }
   | { type: 'left' }
   /** Tylko do hosta: akcja gracza `from`. */
   | { type: 'game-action'; from: string; action: GameAction }
@@ -69,7 +81,8 @@ function isPlayer(value: unknown): value is PlayerView {
     typeof value.id === 'string' &&
     typeof value.nick === 'string' &&
     typeof value.host === 'boolean' &&
-    (value.skinId === undefined || value.skinId === null || typeof value.skinId === 'string')
+    (value.skinId === undefined || value.skinId === null || typeof value.skinId === 'string') &&
+    (value.connected === undefined || typeof value.connected === 'boolean')
   );
 }
 
@@ -94,6 +107,8 @@ export function parseGameAction(value: unknown): GameAction | null {
       return typeof value.targetId === 'string' ? { kind: value.kind, targetId: value.targetId } : null;
     case 'accept':
       return { kind: 'accept' };
+    case 'sync':
+      return { kind: 'sync' };
     default:
       return null;
   }
@@ -116,8 +131,11 @@ export function parseServerMessage(raw: unknown): ServerMessage | null {
       return (typeof data.id === 'string' || typeof data.id === 'number') && typeof data.serverTime === 'number'
         ? { type: 'pong', id: data.id, serverTime: data.serverTime }
         : null;
-    case 'room':
-      return isRoom(data.room) && typeof data.youId === 'string' ? { type: 'room', room: data.room, youId: data.youId } : null;
+    case 'room': {
+      if (!isRoom(data.room) || typeof data.youId !== 'string') return null;
+      const token = typeof data.token === 'string' ? data.token : undefined;
+      return { type: 'room', room: data.room, youId: data.youId, token };
+    }
     case 'left':
       return { type: 'left' };
     case 'game-action': {

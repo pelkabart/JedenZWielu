@@ -10,7 +10,7 @@ let base: string;
 const sockets: WebSocket[] = [];
 
 beforeEach(async () => {
-  app = createApp({ version: '1.2.3', now: () => FIXED_NOW });
+  app = createApp({ version: '1.2.3', now: () => FIXED_NOW, graceMs: 60_000 });
   const port = await app.listen(0, '127.0.0.1');
   base = `127.0.0.1:${port}`;
 });
@@ -57,7 +57,7 @@ async function duo() {
   guest.send({ type: 'join', code: created.room.code, nick: 'Ola' });
   const joined = (await guest.next()) as RoomMessage;
   await host.next(); // lista dla hosta po dołączeniu
-  return { host, guest, code: created.room.code, hostId: created.youId, guestId: joined.youId };
+  return { host, guest, code: created.room.code, hostId: created.youId, guestId: joined.youId, hostToken: created.token, guestToken: joined.token };
 }
 
 describe('gra w pokoju: uprawnienia i start', () => {
@@ -156,15 +156,16 @@ describe('gra w pokoju: akcje i migawki', () => {
     expect(await guest.next()).toEqual({ type: 'game-ended', reason: 'host-ended' });
   });
 
-  it('host wychodzi w grze: pozostali dostają game-ended host-left', async () => {
-    const { host, guest } = await duo();
+  it('host wychodzi w grze: gra trwa, a prowadzenie przechodzi na następnego', async () => {
+    const { host, guest, guestId } = await duo();
     host.send({ type: 'start' });
     await host.next();
     await guest.next();
     host.send({ type: 'leave' });
     expect(await host.next()).toEqual({ type: 'left' });
-    expect(((await guest.next()) as RoomMessage).room.started).toBe(false);
-    expect(await guest.next()).toEqual({ type: 'game-ended', reason: 'host-left' });
+    const onGuest = (await guest.next()) as RoomMessage;
+    expect(onGuest.room.started).toBe(true);
+    expect(onGuest.room.players.find((p) => p.id === guestId)?.host).toBe(true);
   });
 });
 
@@ -212,6 +213,98 @@ describe('kategoria w pokoju: przez gniazda', () => {
     host.send({ type: 'set-category', name: 'Historia' });
     expect(((await host.next()) as RoomMessage).room.category).toBe('Historia');
     expect(((await guest.next()) as RoomMessage).room.category).toBe('Historia');
+  });
+});
+
+describe('poziom w pokoju', () => {
+  it('set-difficulty z nieznaną wartością: missing-field', async () => {
+    const { host } = await duo();
+    host.send({ type: 'set-difficulty', difficulty: 'hardcore' });
+    expect(await host.next()).toEqual({ type: 'error', reason: 'missing-field' });
+  });
+
+  it('set-difficulty od gościa: not-host; od hosta trafia do wszystkich', async () => {
+    const { host, guest } = await duo();
+    guest.send({ type: 'set-difficulty', difficulty: 'expert' });
+    expect(await guest.next()).toEqual({ type: 'error', reason: 'not-host' });
+    host.send({ type: 'set-difficulty', difficulty: 'expert' });
+    expect(((await host.next()) as RoomMessage).room.difficulty).toBe('expert');
+    expect(((await guest.next()) as RoomMessage).room.difficulty).toBe('expert');
+  });
+});
+
+describe('sekret do powrotu jest tylko u właściciela', () => {
+  it('każdy gracz dostaje w swojej wiadomości swój token, nie cudzy', async () => {
+    const { host, guest, hostToken, guestToken } = await duo();
+    host.send({ type: 'set-skin', skinId: null });
+    const onHost = (await host.next()) as RoomMessage;
+    const onGuest = (await guest.next()) as RoomMessage;
+    expect(onHost.token).toBe(hostToken);
+    expect(onGuest.token).toBe(guestToken);
+    expect(onGuest.token).not.toBe(hostToken);
+  });
+});
+
+describe('zerwanie w trakcie gry i powrót', () => {
+  it('poza grą rozłączony gracz znika z pokoju od razu', async () => {
+    const { host, guest } = await duo();
+    guest.ws.close();
+    const after = (await host.next()) as RoomMessage;
+    expect(after.room.players).toHaveLength(1);
+  });
+
+  it('w grze miejsce czeka i znika po upływie czasu', async () => {
+    // Krótki czas na powrót, żeby test nie czekał minutę.
+    await app.close();
+    app = createApp({ version: '1.2.3', now: () => FIXED_NOW, graceMs: 100 });
+    base = `127.0.0.1:${await app.listen(0, '127.0.0.1')}`;
+    const { host, guest, guestId } = await duo();
+    host.send({ type: 'start' });
+    await host.next();
+    await guest.next();
+    guest.ws.close();
+    const during = (await host.next()) as RoomMessage;
+    expect(during.room.players.find((p) => p.id === guestId)?.connected).toBe(false);
+    const after = (await host.next()) as RoomMessage;
+    expect(after.room.players.find((p) => p.id === guestId)).toBeUndefined();
+  }, 10_000);
+
+  it('powrót z tokenem w czasie łaski przywraca miejsce', async () => {
+    const { host, guest, guestId, guestToken, code } = await duo();
+    host.send({ type: 'start' });
+    await host.next();
+    await guest.next();
+    guest.ws.close();
+    await host.next();
+    const back = await connect();
+    await back.next();
+    back.send({ type: 'resume', code, token: guestToken });
+    const onBack = (await back.next()) as RoomMessage;
+    expect(onBack.youId).toBe(guestId);
+    expect(onBack.token).toBe(guestToken);
+    const onHost = (await host.next()) as RoomMessage;
+    expect(onHost.room.players.find((p) => p.id === guestId)?.connected).toBe(true);
+  });
+
+  it('powrót z cudzym tokenem: resume-failed', async () => {
+    const { host, guest, code } = await duo();
+    host.send({ type: 'start' });
+    await host.next();
+    await guest.next();
+    guest.ws.close();
+    await host.next();
+    const intruder = await connect();
+    await intruder.next();
+    intruder.send({ type: 'resume', code, token: 'zly' });
+    expect(await intruder.next()).toEqual({ type: 'error', reason: 'resume-failed' });
+  });
+
+  it('resume bez pola token: missing-field', async () => {
+    const { code } = await duo();
+    const stranger = await connect();
+    await stranger.next();
+    stranger.send({ type: 'resume', code });
+    expect(await stranger.next()).toEqual({ type: 'error', reason: 'missing-field' });
   });
 });
 

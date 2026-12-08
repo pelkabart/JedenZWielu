@@ -3,12 +3,17 @@
  * KOPIA TYPÓW jest w aplikacji: `src/multiplayer/protocol.ts`. Zmieniaj obie naraz.
  */
 
+/** Poziom trudności w pokoju (tak jak `Difficulty` w grze). */
+export type RoomDifficulty = 'easy' | 'normal' | 'expert';
+
 export interface PlayerView {
   id: string;
   nick: string;
   host: boolean;
   /** Wybrana postać (id skórki) albo `null`, gdy gracz nie wybrał. Host bierze ją przy starcie gry. */
   skinId: string | null;
+  /** `false` = połączenie zerwane w trakcie gry, miejsce czeka na powrót. */
+  connected: boolean;
 }
 
 export interface RoomView {
@@ -18,6 +23,8 @@ export interface RoomView {
   players: PlayerView[];
   /** Nazwa kategorii wybranej przez prowadzącego, `null` dopóki nie wybrał. */
   category: string | null;
+  /** Poziom wybrany przez prowadzącego (domyślnie `normal`). */
+  difficulty: RoomDifficulty;
 }
 
 /** Akcja gracza w grze. Serwer nie ją rozumie, tylko przekazuje hostowi (który sprawdza, czyja jest tura). */
@@ -25,7 +32,9 @@ export type GameAction =
   | { kind: 'answer'; text: string }
   | { kind: 'pick'; targetId: string }
   | { kind: 'blindPass'; targetId: string }
-  | { kind: 'accept' };
+  | { kind: 'accept' }
+  /** Gość wrócił po zerwaniu: host wysyła świeżą migawkę (z numerami pytań) do wszystkich. */
+  | { kind: 'sync' };
 
 /** Migawka stołu od hosta. Serwer nie zagląda do środka, tylko rozsyła. */
 export type GameSnapshot = Record<string, unknown>;
@@ -48,6 +57,7 @@ export type ErrorReason =
   | 'not-started'
   | 'not-host'
   | 'too-many-rooms'
+  | 'resume-failed'
   | 'internal';
 
 export type GameEndReason = 'host-ended' | 'host-left';
@@ -61,6 +71,10 @@ export type ClientMessage =
   | { type: 'set-skin'; skinId: string | null }
   /** Tylko host, tylko w poczekalni: nazwa kategorii, którą zobaczą goście. */
   | { type: 'set-category'; name: string }
+  /** Tylko host, tylko w poczekalni: poziom trudności dla całego pokoju. */
+  | { type: 'set-difficulty'; difficulty: RoomDifficulty }
+  /** Powrót do pokoju po zerwaniu połączenia w trakcie gry (sekret dostał tylko ten gracz). */
+  | { type: 'resume'; code: string; token: string }
   /** Tylko host: start gry (od teraz pokój jest zamknięty). */
   | { type: 'start' }
   /** Tylko host: koniec gry, pokój wraca do poczekalni. */
@@ -72,8 +86,11 @@ export type ClientMessage =
 export type ServerMessage =
   | { type: 'hello'; version: string }
   | { type: 'pong'; id: string | number; serverTime: number }
-  /** Stan pokoju: po create/join do pytającego oraz do wszystkich w pokoju po każdej zmianie. */
-  | { type: 'room'; room: RoomView; youId: string }
+  /**
+   * Stan pokoju: po create/join do pytającego oraz do wszystkich w pokoju po każdej zmianie.
+   * `token` (sekret do `resume`) przychodzi tylko w wiadomości do jego właściciela.
+   */
+  | { type: 'room'; room: RoomView; youId: string; token?: string }
   /** Potwierdzenie `leave`: gracz nie jest już w żadnym pokoju. */
   | { type: 'left' }
   /** Do hosta: akcja gracza `from` (id ustawia serwer, nie klient). */
@@ -86,6 +103,8 @@ export type ServerMessage =
 
 /** Teksty z sieci są obcinane, zanim trafią dalej – walidacja i tak odrzuci za długie. */
 const MAX_FIELD_LENGTH = 64;
+
+const DIFFICULTY_VALUES: readonly RoomDifficulty[] = ['easy', 'normal', 'expert'];
 
 const text = (value: unknown): string | null =>
   typeof value === 'string' ? value.slice(0, MAX_FIELD_LENGTH) : null;
@@ -107,6 +126,8 @@ function parseGameAction(value: unknown): GameAction | null {
     }
     case 'accept':
       return { kind: 'accept' };
+    case 'sync':
+      return { kind: 'sync' };
     default:
       return null;
   }
@@ -144,6 +165,16 @@ export function parseClientMessage(raw: string): ClientMessage | { error: ErrorR
     case 'set-category': {
       const name = text(message.name);
       return name === null ? { error: 'missing-field' } : { type: 'set-category', name };
+    }
+    case 'set-difficulty': {
+      const difficulty = DIFFICULTY_VALUES.find((value) => value === message.difficulty);
+      return difficulty === undefined ? { error: 'missing-field' } : { type: 'set-difficulty', difficulty };
+    }
+    case 'resume': {
+      const code = text(message.code);
+      const token = text(message.token);
+      if (code === null || token === null) return { error: 'missing-field' };
+      return { type: 'resume', code, token };
     }
     case 'set-skin': {
       if (message.skinId === null) return { type: 'set-skin', skinId: null };

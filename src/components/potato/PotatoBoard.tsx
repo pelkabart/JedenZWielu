@@ -24,6 +24,7 @@ import { PHASE_RULE, PHASE_TITLE } from '@/game/potato/texts';
 import { DIFFICULTY_PRESETS } from '@/game/rules';
 import type { Difficulty, PlayerState } from '@/game/types';
 import { useKeyboardHeight } from '@/hooks/useKeyboardHeight';
+import { useRecordFinishedGame } from '@/stats/useRecordFinishedGame';
 import { setGameMusicDucked, startGameMusic, stopGameMusic } from '@/audio/gameMusic';
 import type { SkinAssignment } from '@/skins/assignSkins';
 
@@ -55,6 +56,10 @@ type Props = {
   difficulty: Difficulty;
   /** Gra w pokoju: nie ma wspólnej pauzy, a pytania i tury dzielą się między graczami. */
   multiplayer: boolean;
+  /** Nazwa kategorii z pokoju (tylko multiplayer; solo ma ją w ekranie wyboru). */
+  categoryName?: string | null;
+  /** Połączenie zrywa się i wraca: plansza zostaje, a nad nią informacja. */
+  reconnecting?: boolean;
   onPlayAgain?: () => void;
   onExit: () => void;
 };
@@ -101,8 +106,9 @@ function hostLine(view: PotatoView, meId: string): string {
 }
 
 /** Plansza gry: stół, pytanie, odpowiedzi i nakładki. Nie wie, skąd przychodzą zdarzenia (solo, host czy gość). */
-export function PotatoBoard({ source, difficulty, multiplayer, onPlayAgain, onExit }: Props) {
+export function PotatoBoard({ source, difficulty, multiplayer, categoryName, reconnecting, onPlayAgain, onExit }: Props) {
   const { controls, view, skins, silenceHost, loading, onFrameLoad, meId, isHost } = source;
+  useRecordFinishedGame({ game: view.game, meId, mode: multiplayer ? 'multiplayer' : 'solo', categoryName: categoryName ?? null, difficulty });
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardHeight();
@@ -249,8 +255,9 @@ export function PotatoBoard({ source, difficulty, multiplayer, onPlayAgain, onEx
             )}
             <Text style={styles.phase}>{PHASE_TITLE[phase]}</Text>
             <Text style={styles.meta}>
-              {difficultyLabel}
+              {[categoryName, difficultyLabel].filter(Boolean).join(' · ')}
             </Text>
+            {reconnecting && <Text style={styles.meta}>Łączę ponownie…</Text>}
             {phase === 'round2' && overlay?.kind !== 'round' && <MultiplierBadge multiplier={game.multiplier} />}
           </View>
         )}
@@ -393,7 +400,15 @@ export function PotatoBoard({ source, difficulty, multiplayer, onPlayAgain, onEx
         </View>
       )}
 
-      {finished && <Scoreboard game={game} skins={skins} onPlayAgain={onPlayAgain} onMenu={onExit} />}
+      {finished && (
+        <Scoreboard
+          game={game}
+          skins={skins}
+          onPlayAgain={onPlayAgain}
+          onMenu={onExit}
+          waitingNote={multiplayer && !isHost ? 'Czekamy, aż prowadzący zagra ponownie albo wróci do poczekalni.' : undefined}
+        />
+      )}
 
       {/* Zasłania grę, aż wczytają się postacie i lektor; gra pod spodem już się rysuje, ale stoi. */}
       {!loading.ready && <LoadingScreen progress={loading.progress} />}

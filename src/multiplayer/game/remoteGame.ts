@@ -18,6 +18,7 @@ const shift = (time: number | null, offset: number) => (time === null ? null : t
 export class RemoteGame implements PotatoControls {
   private view: PotatoView | null = null;
   private skinIds: SkinIds = {};
+  private last: ReadSnapshot | null = null;
   private readonly listeners = new Set<() => void>();
 
   constructor(private readonly send: (action: GameAction) => void) {}
@@ -34,6 +35,9 @@ export class RemoteGame implements PotatoControls {
 
   getSkinIds = (): SkinIds => this.skinIds;
 
+  /** Ostatnia migawka (potrzebna, gdy ten telefon przejmie prowadzenie). */
+  getSnapshot = (): ReadSnapshot | null => this.last;
+
   /**
    * Nowa migawka od hosta. Zegar hosta i telefonu mogą się różnić, więc czasy przesuwamy o różnicę
    * między odbiorem a chwilą wysłania (opóźnienie sieci wchodzi w błąd, ale to kilkaset milisekund).
@@ -47,6 +51,7 @@ export class RemoteGame implements PotatoControls {
       sprintEndsAt: shift(view.sprintEndsAt, offset),
     };
     this.skinIds = snapshot.skinIds;
+    this.last = snapshot;
     log.debug('Migawka stołu', { phase: view.game.phase, offsetMs: Math.round(offset) });
     for (const listener of this.listeners) listener();
   }

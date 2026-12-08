@@ -19,6 +19,8 @@ export const WS_PATH = '/ws';
 export const HEALTH_PATH = '/health';
 /** Co tyle serwer pinguje klientów; kto nie odpowie do następnego pinga, jest rozłączany. */
 export const HEARTBEAT_MS = 30_000;
+/** Tyle czasu zostaje miejsce gracza w grze po zerwaniu połączenia, zanim zniknie z pokoju. */
+export const GRACE_MS = 30_000;
 
 export interface AppOptions {
   /** Wersja widoczna w `/health` – po wdrożeniu widać, czy działa nowy obraz. */
@@ -29,6 +31,8 @@ export interface AppOptions {
   random?: () => number;
   heartbeatMs?: number;
   maxRooms?: number;
+  /** Czas na powrót po zerwaniu w trakcie gry (w testach krótki). */
+  graceMs?: number;
 }
 
 export interface HealthResponse {
@@ -68,11 +72,13 @@ function pathOf(request: IncomingMessage): string {
   }
 }
 
-export function createApp({ version, now = Date.now, random, heartbeatMs = HEARTBEAT_MS, maxRooms }: AppOptions): App {
+export function createApp({ version, now = Date.now, random, heartbeatMs = HEARTBEAT_MS, maxRooms, graceMs = GRACE_MS }: AppOptions): App {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
   const rooms = new RoomRegistry({ random, maxRooms });
   /** playerId → połączenie, żeby rozesłać stan pokoju. */
   const byPlayer = new Map<string, Connection>();
+  /** playerId → zegar wyrzucenia gracza po zerwaniu w grze. */
+  const graceTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const connections = new Set<Connection>();
   let nextConnectionId = 1;
 
@@ -80,12 +86,13 @@ export function createApp({ version, now = Date.now, random, heartbeatMs = HEART
     if (conn.ws.readyState === conn.ws.OPEN) conn.ws.send(JSON.stringify(message));
   };
 
+  /** Stan pokoju do każdego gracza osobno: sekret (`token`) dostaje tylko jego właściciel. */
   const broadcastRoom = (code: string) => {
     const room = rooms.view(code);
     if (!room) return;
     for (const playerId of rooms.playerIds(code)) {
       const conn = byPlayer.get(playerId);
-      if (conn) send(conn, { type: 'room', room, youId: playerId });
+      if (conn) send(conn, { type: 'room', room, youId: playerId, token: rooms.tokenOf(playerId) ?? undefined });
     }
   };
 
@@ -97,26 +104,51 @@ export function createApp({ version, now = Date.now, random, heartbeatMs = HEART
     }
   };
 
-  /** Wyjście z pokoju (na `leave` i przy rozłączeniu). Pozostali dostają nową listę. */
-  const leaveRoom = (conn: Connection, why: 'leave' | 'disconnect') => {
-    if (!conn.playerId) return;
-    const result = rooms.leave(conn.playerId);
-    byPlayer.delete(conn.playerId);
-    conn.playerId = null;
+  /** Zdejmuje gracza z pokoju na dobre (po `leave` albo po upływie czasu na powrót). */
+  const finalizeLeave = (playerId: string, why: 'leave' | 'grace-expired') => {
+    clearGrace(playerId);
+    const result = rooms.leave(playerId);
+    byPlayer.delete(playerId);
     if (!result) return;
     roomLog.info('Gracz wyszedł z pokoju', {
-      connectionId: conn.id,
       code: result.code,
       why,
       players: rooms.playerIds(result.code).length,
       removed: result.removed,
     });
     if (result.removed) return;
+    if (result.hostChanged) roomLog.info('Prowadzenie przechodzi na następnego', { code: result.code });
     broadcastRoom(result.code);
-    if (result.gameEnded) {
-      roomLog.info('Gra przerwana: wyszedł host', { code: result.code });
-      broadcastTo(result.code, { type: 'game-ended', reason: 'host-left' });
+  };
+
+  const clearGrace = (playerId: string) => {
+    const timer = graceTimers.get(playerId);
+    if (timer) clearTimeout(timer);
+    graceTimers.delete(playerId);
+  };
+
+  /**
+   * Wyjście z pokoju. Zerwane połączenie w trakcie gry nie wyrzuca od razu: miejsce czeka `graceMs` na powrót.
+   * Wyjście jawne (`leave`) i zerwanie poza grą działają od razu.
+   */
+  const leaveRoom = (conn: Connection, why: 'leave' | 'disconnect') => {
+    if (!conn.playerId) return;
+    const playerId = conn.playerId;
+    conn.playerId = null;
+    byPlayer.delete(playerId);
+    if (why === 'disconnect') {
+      const code = rooms.detach(playerId);
+      if (code) {
+        roomLog.info('Połączenie zerwane w grze, miejsce czeka', { connectionId: conn.id, code });
+        graceTimers.set(
+          playerId,
+          setTimeout(() => finalizeLeave(playerId, 'grace-expired'), graceMs),
+        );
+        broadcastRoom(code);
+        return;
+      }
     }
+    finalizeLeave(playerId, 'leave');
   };
 
   const handle = (conn: Connection, message: ClientMessage) => {
@@ -124,6 +156,24 @@ export function createApp({ version, now = Date.now, random, heartbeatMs = HEART
       case 'ping':
         send(conn, { type: 'pong', id: message.id, serverTime: now() });
         return;
+      case 'resume': {
+        if (conn.playerId) {
+          send(conn, { type: 'error', reason: 'already-in-room' });
+          return;
+        }
+        const result = rooms.reattach(message.code, message.token);
+        if (!result.ok) {
+          roomLog.info('Odmowa powrotu do pokoju', { connectionId: conn.id, reason: result.reason });
+          send(conn, { type: 'error', reason: result.reason });
+          return;
+        }
+        conn.playerId = result.playerId;
+        byPlayer.set(result.playerId, conn);
+        clearGrace(result.playerId);
+        roomLog.info('Gracz wrócił do pokoju', { connectionId: conn.id, code: result.code });
+        broadcastRoom(result.code);
+        return;
+      }
       case 'set-category': {
         if (!conn.playerId) {
           send(conn, { type: 'error', reason: 'not-in-room' });
@@ -136,6 +186,20 @@ export function createApp({ version, now = Date.now, random, heartbeatMs = HEART
         }
         // Samej nazwy nie logujemy, tylko jej długość.
         roomLog.info('Kategoria w pokoju', { code: result.code, length: message.name.length });
+        broadcastRoom(result.code);
+        return;
+      }
+      case 'set-difficulty': {
+        if (!conn.playerId) {
+          send(conn, { type: 'error', reason: 'not-in-room' });
+          return;
+        }
+        const result = rooms.setDifficulty(conn.playerId, message.difficulty);
+        if (!result.ok) {
+          send(conn, { type: 'error', reason: result.reason });
+          return;
+        }
+        roomLog.info('Poziom w pokoju', { code: result.code, difficulty: message.difficulty });
         broadcastRoom(result.code);
         return;
       }
@@ -333,6 +397,8 @@ export function createApp({ version, now = Date.now, random, heartbeatMs = HEART
     close: () =>
       new Promise((resolve) => {
         clearInterval(heartbeat);
+        for (const timer of graceTimers.values()) clearTimeout(timer);
+        graceTimers.clear();
         for (const client of wss.clients) client.close(1001, 'server-shutdown');
         wss.close();
         server.close(() => resolve());

@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState, useSyncExternalStore } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -66,6 +67,20 @@ export default function SettingsScreen() {
           {volumeSaveFailed && (
             <Text style={styles.error}>Nie udało się zapisać głośności – po ponownym uruchomieniu gry wróci poprzednia.</Text>
           )}
+        </View>
+
+        <View style={styles.panel}>
+          <Text style={styles.label}>Statystyki</Text>
+          <Text style={styles.hint}>Wyniki gier zapisane na tym telefonie.</Text>
+          <View style={styles.buttons}>
+            <MenuButton
+              label="Zobacz statystyki"
+              color={colors.categories}
+              baseColor={colors.categoriesBase}
+              width={260}
+              onPress={() => router.push('/stats')}
+            />
+          </View>
         </View>
 
         <View style={styles.panel}>

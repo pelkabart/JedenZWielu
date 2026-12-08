@@ -29,9 +29,11 @@ type Props = {
   /** Bez tego przycisku nie ma (gość w pokoju nie zaczyna nowej gry sam). */
   onPlayAgain?: () => void;
   onMenu: () => void;
+  /** Co widać zamiast przycisku „Zagraj ponownie” (np. gość czeka na prowadzącego). */
+  waitingNote?: string;
 };
 
-export function Scoreboard({ game, skins, onPlayAgain, onMenu }: Props) {
+export function Scoreboard({ game, skins, onPlayAgain, onMenu, waitingNote }: Props) {
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const rows = scoreboardRows(game);
@@ -79,6 +81,7 @@ export function Scoreboard({ game, skins, onPlayAgain, onMenu }: Props) {
         {note && <Text style={styles.note}>{note}</Text>}
         <View style={styles.actions}>
           {onPlayAgain && <MenuButton label="Zagraj ponownie" color={colors.solo} baseColor={colors.soloBase} width={200} onPress={onPlayAgain} />}
+          {waitingNote && !onPlayAgain && <Text style={styles.waitingNote}>{waitingNote}</Text>}
           <MenuButton label="Menu" color={colors.multi} baseColor={colors.multiBase} width={140} onPress={onMenu} />
         </View>
       </View>
@@ -132,6 +135,13 @@ function HeroMotion({ won, children }: { won: boolean; children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
+  waitingNote: {
+    color: colors.sky,
+    fontSize: 15,
+    fontWeight: '800',
+    textAlign: 'center',
+    maxWidth: 420,
+  },
   backdrop: {
     ...StyleSheet.absoluteFill,
     zIndex: 10,

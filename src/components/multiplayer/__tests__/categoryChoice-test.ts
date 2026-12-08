@@ -1,7 +1,7 @@
 import type { QuestionSet } from '@/categories/types';
 import { DEFAULT_SET_ID } from '@/categories/types';
 
-import { nextSetId, resolveSetId } from '../categoryChoice';
+import { difficultyOf, nextDifficulty, nextSetId, resolveSetId } from '../categoryChoice';
 
 const set = (id: string, builtIn = false): QuestionSet =>
   ({ id, name: id, builtIn, questions: [] }) as unknown as QuestionSet;
@@ -42,3 +42,19 @@ describe('nextSetId', () => {
     expect(nextSetId(SETS, 'usunieta')).toBe(DEFAULT_SET_ID);
   });
 });
+
+describe('poziom w pokoju', () => {
+  it('brak albo nieznany poziom (starszy serwer) to „normalny”', () => {
+    expect(difficultyOf(undefined)).toBe('normal');
+    expect(difficultyOf('normal')).toBe('normal');
+    expect(difficultyOf('expert')).toBe('expert');
+  });
+
+  it('przełączanie idzie po kolei i wraca do łatwego', () => {
+    expect(nextDifficulty('easy')).toBe('normal');
+    expect(nextDifficulty('normal')).toBe('expert');
+    expect(nextDifficulty('expert')).toBe('easy');
+    expect(nextDifficulty(undefined)).toBe('expert');
+  });
+});
+

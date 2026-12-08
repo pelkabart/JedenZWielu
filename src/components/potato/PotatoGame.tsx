@@ -9,11 +9,13 @@ type Props = {
   difficulty: Difficulty;
   /** Pytania wybranej kategorii. */
   questions: Question[];
+  /** Nazwa wybranej kategorii (do pulpitu i statystyk). */
+  categoryName?: string | null;
   onPlayAgain: () => void;
 };
 
 /** Gra solo: sterownik z botami na tym telefonie. Cała plansza jest w `PotatoBoard`. */
-export function PotatoGame({ difficulty, questions, onPlayAgain }: Props) {
+export function PotatoGame({ difficulty, questions, categoryName, onPlayAgain }: Props) {
   const { controller, view, skins, silenceHost, loading, onFrameLoad } = usePotatoController(difficulty, questions);
 
   /** Wyjście z gry: zatrzymuje zegary i wraca do menu. */
@@ -27,6 +29,7 @@ export function PotatoGame({ difficulty, questions, onPlayAgain }: Props) {
     <PotatoBoard
       source={{ controls: controller, view, skins, meId: HUMAN_ID, isHost: true, silenceHost, loading, onFrameLoad }}
       difficulty={difficulty}
+      categoryName={categoryName}
       multiplayer={false}
       onPlayAgain={onPlayAgain}
       onExit={leave}

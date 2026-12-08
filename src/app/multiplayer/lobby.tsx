@@ -8,13 +8,20 @@ import { BackButton } from '@/components/home/BackButton';
 import { CartoonBackground } from '@/components/home/CartoonBackground';
 import { MenuButton } from '@/components/home/MenuButton';
 import { MultiplayerBoard } from '@/components/multiplayer/MultiplayerBoard';
-import { nextSetId, resolveSetId } from '@/components/multiplayer/categoryChoice';
+import { difficultyOf, nextDifficulty, nextSetId, resolveSetId } from '@/components/multiplayer/categoryChoice';
+import type { Difficulty } from '@/game/types';
 import { PlayerSlots } from '@/components/multiplayer/PlayerSlots';
 import { colors } from '@/constants/theme';
 import { DEFAULT_SET_ID } from '@/categories/types';
 import { MAX_PLAYERS, MIN_PLAYERS_TO_START } from '@/multiplayer/protocol';
 import { messageForGameEnd } from '@/multiplayer/RoomClient';
 import { roomClient } from '@/multiplayer/roomStore';
+
+const DIFFICULTY_LABEL: Record<Difficulty, string> = {
+  easy: 'Łatwy',
+  normal: 'Normalny',
+  expert: 'Ekspert',
+};
 
 export default function LobbyScreen() {
   const navigation = useNavigation();
@@ -66,10 +73,19 @@ export default function LobbyScreen() {
   }, [isHost, setName]);
 
   // Gra w toku zajmuje cały ekran; nie zmieniamy trasy, bo odmontowanie poczekalni zamknęłoby połączenie.
-  if (state.status === 'in-room' && state.room.started) {
-    return <MultiplayerBoard room={state.room} youId={state.youId} setId={setId} />;
+  // Podczas powrotu po zerwaniu plansza zostaje, a nad nią pokazujemy informację.
+  if ((state.status === 'in-room' || state.status === 'reconnecting') && state.room.started) {
+    return (
+      <MultiplayerBoard
+        room={state.room}
+        youId={state.youId}
+        setId={setId}
+        reconnecting={state.status === 'reconnecting'}
+      />
+    );
   }
 
+  const difficulty = state.status === 'in-room' ? difficultyOf(state.room.difficulty) : 'normal';
   const enoughPlayers = state.status === 'in-room' && state.room.players.length >= MIN_PLAYERS_TO_START;
 
   return (
@@ -123,6 +139,13 @@ export default function LobbyScreen() {
                   onPress={() => setChosenSetId(nextSetId(sets, setId))}
                 />
                 <MenuButton
+                  label={`Poziom: ${DIFFICULTY_LABEL[difficulty]}`}
+                  color={colors.categories}
+                  baseColor={colors.categoriesBase}
+                  width={260}
+                  onPress={() => roomClient.setDifficulty(nextDifficulty(difficulty))}
+                />
+                <MenuButton
                   label="Zagraj"
                   color={colors.solo}
                   baseColor={colors.soloBase}
@@ -135,6 +158,7 @@ export default function LobbyScreen() {
             ) : (
               <>
                 <Text style={styles.info}>Kategoria: {state.room.category ?? 'prowadzący jeszcze nie wybrał'}</Text>
+                <Text style={styles.info}>Poziom: {DIFFICULTY_LABEL[difficulty]}</Text>
                 <Text style={styles.info}>Czekamy, aż prowadzący zacznie grę.</Text>
               </>
             )}
