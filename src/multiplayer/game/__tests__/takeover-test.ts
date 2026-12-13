@@ -218,3 +218,25 @@ describe('sync i rozmiar migawki', () => {
   });
 });
 
+
+describe('przejęta gra rusza dalej', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('po przejęciu i starcie sterownika gra się posuwa, bez wyjątków', () => {
+    const original = playOnHostA();
+    const b = fakeTransport({ status: 'in-room', room: roomWith('p1', 'p2'), youId: 'p2' });
+    const guest = new MultiplayerGame(b.transport);
+    b.emit({ type: 'state', snapshot: original.snapshot });
+    b.setRoom({ status: 'in-room', room: roomWith('p2', 'p1'), youId: 'p2' });
+    const host = guest.takeOver({ questions: DECK, difficulty: 'normal', catalog: CATALOG });
+    expect(host).not.toBeNull();
+    const before = JSON.stringify(host?.controller.getView().game);
+    host?.controller.start();
+    jest.advanceTimersByTime(120_000);
+    expect(JSON.stringify(host?.controller.getView().game)).not.toBe(before);
+    expect(b.sentStates.length).toBeGreaterThan(1);
+    guest.dispose();
+    original.game.dispose();
+  });
+});

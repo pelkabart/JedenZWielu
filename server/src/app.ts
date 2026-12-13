@@ -135,6 +135,8 @@ export function createApp({ version, now = Date.now, random, heartbeatMs = HEART
     if (!conn.playerId) return;
     const playerId = conn.playerId;
     conn.playerId = null;
+    // Miejsce mógł już przejąć nowszy socket (gracz wrócił przez `resume`). Wtedy stare zamknięcie go nie rusza.
+    if (byPlayer.get(playerId) !== conn) return;
     byPlayer.delete(playerId);
     if (why === 'disconnect') {
       const code = rooms.detach(playerId);
@@ -167,6 +169,9 @@ export function createApp({ version, now = Date.now, random, heartbeatMs = HEART
           send(conn, { type: 'error', reason: result.reason });
           return;
         }
+        // Stary socket tego gracza (jeśli jeszcze żyje) traci miejsce: jego zamknięcie nic już nie zmieni.
+        const previous = byPlayer.get(result.playerId);
+        if (previous && previous !== conn) previous.playerId = null;
         conn.playerId = result.playerId;
         byPlayer.set(result.playerId, conn);
         clearGrace(result.playerId);

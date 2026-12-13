@@ -308,3 +308,25 @@ describe('zerwanie w trakcie gry i powrót', () => {
   });
 });
 
+describe('stare gniazdo po powrocie', () => {
+  it('zamknięcie starego gniazda po powrocie nie odłącza gracza, który już wrócił', async () => {
+    const { host, guest, guestId, guestToken, code } = await duo();
+    host.send({ type: 'start' });
+    await host.next();
+    await guest.next();
+    // Powrót na nowe połączenie, zanim serwer zauważy, że stare już nie żyje.
+    const back = await connect();
+    await back.next();
+    back.send({ type: 'resume', code, token: guestToken });
+    await back.next();
+    await host.next();
+    // Stare gniazdo zamyka się dopiero teraz (nie wysyła nic, bo nic nie zmienia w pokoju).
+    guest.ws.close();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    // Host zmienia coś w pokoju, żeby zobaczyć aktualny stan.
+    host.send({ type: 'set-skin', skinId: null });
+    const after = (await host.next()) as RoomMessage;
+    expect(after.room.players.find((p) => p.id === guestId)?.connected).toBe(true);
+  });
+});
+

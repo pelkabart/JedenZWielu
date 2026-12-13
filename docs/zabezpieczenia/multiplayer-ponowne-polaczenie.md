@@ -41,7 +41,12 @@ Rozwiązanie: serwer przy zerwaniu w grze zostawia miejsce na 30 s (`GRACE_MS`).
 **Zabezpieczenie:** `MultiplayerGame` nie zwalnia gry w stanie `reconnecting`; plansza zostaje z komunikatem „Łączę ponownie…”. Po wyczerpaniu prób (`RESUME_ATTEMPTS` = 3) pokazuje się błąd.
 **Test:** `multiplayer/__tests__/RoomClient-resume-test.ts › zerwanie w trakcie gry › po 3 nieudanych próbach pokazuje błąd`; przegląd kodu (`multiplayerGame.ts`, `onRoomChange`).
 
-### 8. Logi
+### 8. Stare gniazdo zamyka się po powrocie
+**Ryzyko:** telefon wraca na nowe połączenie, a stare (jeszcze uznawane za żywe) zamyka się później. Jego zamknięcie odłączyłoby gracza, który już wrócił.
+**Zabezpieczenie:** `resume` odpina stary socket od gracza, a zamknięcie zdejmuje miejsce tylko wtedy, gdy trzyma je to samo połączenie.
+**Test:** `server/src/__tests__/game-app.test.ts › stare gniazdo po powrocie › zamknięcie starego gniazda po powrocie nie odłącza gracza, który już wrócił`.
+
+### 9. Logi
 **Ryzyko:** logi zdradzą token.
 **Zabezpieczenie:** tokenu nigdzie nie logujemy; logi mają kod pokoju, numer próby i powód.
 **Test:** przegląd kodu.
