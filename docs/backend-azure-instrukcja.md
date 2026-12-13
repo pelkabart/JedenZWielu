@@ -2,7 +2,7 @@
 
 Instrukcja stawia serwer z katalogu `server/` na Azure i sprawdza, czy łączy się z nim komputer i telefon. Serwer umie:
 
-- `GET /health` → `{"status":"ok","version":"0.2.0","time":"…"}`,
+- `GET /health` → `{"status":"ok","version":"0.3.0","time":"…"}`,
 - WebSocket `/ws` → na powitanie `{"type":"hello"}`, ping-pong oraz pokoje multiplayera (`create`, `join`, `leave`, rozsyłanie listy graczy; opis w `docs/zabezpieczenia/multiplayer-pokoje.md`).
 
 Później dojdą pośrednik OpenAI, baza pytań, Eliminacje i rozgrywka multiplayer.
