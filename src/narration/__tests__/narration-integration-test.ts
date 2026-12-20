@@ -154,7 +154,7 @@ describe('lektor w pełnej grze', () => {
     expect(voice.utterances()).toHaveLength(1);
     expect(voice.utterances()[0][0]).toBe('Runda 1 · Odsiew');
     controller.acceptRound();
-    expect(voice.utterances().at(-1)?.[0]).toBe('Odpowiadasz Ty!');
+    expect(voice.utterances().at(-1)?.[0]).toMatch(/^Odpowiada: .+\.$/);
     expect(voice.state).toBe('speaking');
     expect(controller.getView().deadline).toBeNull();
     // Licznik rusza dopiero, gdy lektor przeczyta pytanie.

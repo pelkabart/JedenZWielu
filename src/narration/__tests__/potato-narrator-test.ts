@@ -78,7 +78,7 @@ beforeEach(() => resetLog());
 
 describe('co mówi prowadzący', () => {
   it('na turze gracza czyta, kto odpowiada, i pytanie', () => {
-    expect(narrationFor(view({}))).toEqual(['Odpowiadasz Ty!', 'pytanie a']);
+    expect(narrationFor(view({}))).toEqual(['Odpowiada: Ty.', 'pytanie a']);
     expect(narrationFor(view({ game: started('b2') }))).toEqual(['Odpowiada: Bot 2.', 'pytanie a']);
   });
 
@@ -257,7 +257,7 @@ describe('lektor z kontrolerem', () => {
 
     controller.acceptRound();
     expect(voice.actions()).toEqual(['say', 'stop', 'say']);
-    expect(voice.utterances().at(-1)).toEqual(['Odpowiadasz Ty!', 'pytanie a']);
+    expect(voice.utterances().at(-1)).toEqual(['Odpowiada: Ty.', 'pytanie a']);
     await flush();
     expect(controller.getView().speaking).toBe(true);
     expect(controller.getView().deadline).toBeNull();

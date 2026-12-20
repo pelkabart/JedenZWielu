@@ -38,7 +38,8 @@ export function narrationFor(view: PotatoView): string[] {
   if (awaitingPick) return ['Komu przekazujesz pytanie?'];
   if (overlay !== null || game.question === null || game.holderId === null) return [];
   const holder = game.players.find((p) => p.id === game.holderId);
-  const who = holder?.isHuman ? 'Odpowiadasz Ty!' : `Odpowiada: ${holder?.name ?? ''}.`;
+  // Zawsze imię, także gdy odpowiada ten, kto słucha: lektor mówi tak samo na każdym telefonie.
+  const who = `Odpowiada: ${holder?.name ?? ''}.`;
   return [who, game.question.question];
 }
 

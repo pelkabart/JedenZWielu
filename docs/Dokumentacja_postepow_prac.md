@@ -72,7 +72,8 @@ Spis treści:
 | Multiplayer, etap 2: gra w pokoju. Host startuje grę (min. 2 osoby), boty dopełniają stół do 5 miejsc, goście odpowiadają i wskazują przez serwer, a telefon hosta prowadzi grę (sterownik, boty, lektor). Migawki stołu bez talii pytań, skórki przydziela host, koniec gry przez hosta albo gdy host wyjdzie | zrobione, testy automatyczne (aplikacja: stół, sterownik, host, gość, menedżer, test integracyjny host + gość; serwer: reguły i prawdziwe sockety); do sprawdzenia na dwóch telefonach |
 | Multiplayer, etap 3: prowadzący wybiera kategorię w poczekalni (przycisk „Kategoria”, przełącza po kolei) i goście widzą jej nazwę (`set-category`); postać każdego gracza trafia do serwera (`set-skin`) i host ją stosuje przy starcie; gość widzi komunikat, gdy prowadzący wyszedł albo zakończył grę | zrobione, testy automatyczne (aplikacja: wybór kategorii, przydział postaci, komunikat o końcu; serwer: `set-skin`, `set-category`); do sprawdzenia na dwóch telefonach |
 | Multiplayer, etap 4: goście widzą kategorię i poziom na planszy; poziom wybiera prowadzący w poczekalni (`set-difficulty`, goście grają tym poziomem); powrót po zerwaniu w grze (miejsce czeka 30 s, sekret `token` tylko u właściciela, `resume`, `sync`); koniec gry: kategoria i poziom zostają, gość dostaje tekst o czekaniu; przejęcie prowadzenia, gdy host wyjdzie (talia jako numery pytań, `deckOrder`, gra trwa); lokalne statystyki gracza na telefonie (ekran z ustawień, najwyżej 200 gier) | zrobione, testy automatyczne (aplikacja: przejęcie, powrót, statystyki, poziom; serwer: poziom, token, zerwanie, `hostChanged`); do sprawdzenia na dwóch telefonach, także przerwanie sieci w trakcie gry |
-| Razem testów automatycznych | 905 (+ 113 w `server/`) |
+| Multiplayer, etap 5: lektor u gościa (czyta kwestie z migawki na jego telefonie, bez sterownika); poczekalnia przewijana z marginesem pod paskiem stanu (kod pokoju widoczny); głos ładuje się w poczekalni u każdego gracza, żeby start był równy | zrobione, testy automatyczne (`hooks/__tests__/useGuestNarrator-test.ts`); do sprawdzenia na dwóch telefonach |
+| Razem testów automatycznych | 907 (+ 113 w `server/`) |
 | Pierwsza rozgrywka na telefonie (Expo Go) | zrobione, poprawki wprowadzone |
 | Grafiki pulpitów | czekamy na grafiki |
 
@@ -335,7 +336,7 @@ Testy uruchamiamy poleceniem `npm test` (Jest z presetem `jest-expo`). Same test
 | `multiplayer/__tests__/RoomClient-resume-test.ts` | 8 | zerwanie w grze: stan „łączę ponownie”, `resume` z sekretem, powrót i `sync`, zły sekret od razu błąd, po 3 próbach błąd, wyjście przerywa powrót, poza grą bez powrotu, stary serwer bez tokenu |
 | `multiplayer/__tests__/protocol-resume-test.ts` | 3 | `token` tylko gdy przyszedł, pole `connected` (zły typ odrzuca pokój), akcja `sync` |
 | `stats/__tests__/gameStats-test.ts` | 15 | statystyki: ten sam `gameId` nie dubluje, zapis z czasem, limit 200 wpisów, błąd zapisu nie psuje listy, uszkodzony plik to pusta lista, złe wpisy pomijane, podsumowanie, wynik tylko z migawki końcowej |
-| **Razem** (cały `npm test`, łącznie z plikami spoza tabeli) | **905** | |
+| **Razem** (cały `npm test`, łącznie z plikami spoza tabeli) | **907** | |
 | `server/src/__tests__/app.test.ts` (osobno: `cd server && npm test`) | 38 | serwer: `/health`, 404, WebSocket ping-pong, zły JSON i nieznany typ bez zamykania, za duża wiadomość zamyka tylko jedno połączenie, zła ścieżka, zamknięcie kodem 1001; pokoje na prawdziwych socketach: 3 graczy, zły kod, zajęty nick, pełny pokój, `leave` i rozłączenie, heartbeat zrywa martwe połączenie, logi bez nicków |
 | `server/src/__tests__/rooms.test.ts` (osobno) | 29 | `RoomRegistry`: kody (alfabet, kolizje, brak pętli), limit 5 graczy, nick zajęty i zły, przekazanie hosta, pusty pokój znika, limit pokoi |
 | `server/src/__tests__/game-rooms.test.ts` (osobno) | 20 | reguły gry: start tylko przez hosta i od 2 osób, start dwa razy, dołączanie w trakcie gry, koniec gry, akcje tylko dla członków trwającej gry, wyjście hosta kończy grę, wyjście gościa nie; kategoria w pokoju: tylko host, tylko w poczekalni, nowy pokój bez kategorii |
@@ -715,6 +716,12 @@ Blok `describe` w teście przejęcia budował grę z dwoma graczami przy odczyci
 
 **7.87. Stare gniazdo odłączało gracza, który już wrócił**
 Przy przeglądzie powrotu znalazłem, że gdy telefon wraca na nowe połączenie, a stare zamyka się później (heartbeat), zamknięcie starego gniazda zdejmowało miejsce wracającemu graczowi. Test na prawdziwych socketach to potwierdził (`connected: false` po zamknięciu starego gniazda). Naprawa: `resume` odpina stare gniazdo, a zamknięcie zdejmuje miejsce tylko połączeniu, które je trzyma.
+
+**7.88. Lektor był tylko u hosta, a kod pokoju wychodził poza ekran**
+Na telefonie gościa nie było słychać prowadzącego, bo sterownik gry działa tylko na telefonie hosta, a lektor był podpięty do sterownika. Gość dostaje teraz własnego lektora, który czyta widok z migawki (`useGuestNarrator`). Poczekalnia była wyśrodkowana bez przewijania, więc przy kilku elementach kod pokoju wychodził ponad górną krawędź ekranu. Naprawa: `ScrollView` z marginesem pod paskiem stanu. Głos gościa ładował się dopiero przy wejściu do gry, więc pierwsza kwestia mogła być opóźniona o czas wczytania modelu; głos ładuje się teraz w poczekalni u każdego gracza.
+
+**7.89. APK z nowym `.env.local` miał stary adres serwera**
+Po zapisaniu adresu w `.env.local` ponowny `assembleRelease` nie przebudował paczki JS, bo Gradle nie traktuje `.env.local` jako wejścia. Wynikowy APK nie zawierał adresu (sprawdzone przez wyszukanie w `index.android.bundle`). Obejście: przed buildem usunąć `app/build/generated/assets/createBundleReleaseJsAndAssets` i `app/build/intermediates/assets/release`, wtedy bundle powstaje od nowa. Po każdej zmianie `.env.local` czyścimy te katalogi przed buildem.
 
 ## 8. Dalsze plany
 
