@@ -1,6 +1,7 @@
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useQuestionSets } from '@/hooks/useQuestionSets';
 import { useSelectedSkin } from '@/hooks/useSelectedSkin';
@@ -16,6 +17,7 @@ import { DEFAULT_SET_ID } from '@/categories/types';
 import { MAX_PLAYERS, MIN_PLAYERS_TO_START } from '@/multiplayer/protocol';
 import { messageForGameEnd } from '@/multiplayer/RoomClient';
 import { roomClient } from '@/multiplayer/roomStore';
+import { prepareVoice } from '@/narration/sherpaVoice';
 
 const DIFFICULTY_LABEL: Record<Difficulty, string> = {
   easy: 'Łatwy',
@@ -28,6 +30,13 @@ export default function LobbyScreen() {
   // Ostatni stan inny niż „idle”. Po wyjściu ekran zostaje taki, jaki był, aż zniknie: przerysowanie
   // ekranu w trakcie odpinania wywracało Fabric (`addViewAt: View already has a parent`, zob. 7.76).
   const [state, setState] = useState(roomClient.getState);
+  const insets = useSafeAreaInsets();
+
+  // Głos ładuje się już w poczekalni, u każdego gracza: wtedy lektor na wszystkich telefonach
+  // zaczyna razem z hostem, a nie dopiero po wczytaniu modelu przy pierwszej migawce.
+  useEffect(() => {
+    void prepareVoice();
+  }, []);
 
   useEffect(() => {
     let removing = false;
@@ -93,7 +102,7 @@ export default function LobbyScreen() {
       <CartoonBackground />
       <BackButton to="/multiplayer" />
 
-      <View style={styles.content}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 56, paddingBottom: insets.bottom + 24 }]}>
         {state.status === 'connecting' && (
           <>
             <ActivityIndicator size="large" color={colors.starYellow} />
@@ -165,7 +174,7 @@ export default function LobbyScreen() {
             <MenuButton label="Wyjdź" color={colors.extras} baseColor={colors.extrasBase} width={200} onPress={() => roomClient.leave()} />
           </>
         )}
-      </View>
+      </ScrollView>
     </View>
   );
 }
@@ -176,7 +185,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.navy,
   },
   content: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 12,

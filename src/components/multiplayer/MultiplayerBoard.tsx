@@ -6,7 +6,10 @@ import type { HostGame } from '@/multiplayer/game/hostGame';
 import { frameKey, HOST_LOAD_ID, LoadingGate, type LoadingState } from '@/components/potato/loadingGate';
 import { PotatoBoard } from '@/components/potato/PotatoBoard';
 import { colors } from '@/constants/theme';
+import { useGuestNarrator } from '@/hooks/useGuestNarrator';
 import { useNarratedGame } from '@/hooks/useNarratedGame';
+import type { PotatoView } from '@/game/potato/controller/PotatoController';
+import type { RemoteGame } from '@/multiplayer/game/remoteGame';
 import { createLogger } from '@/lib/log';
 import { skinsFromIds } from '@/multiplayer/game/gameSkins';
 import { multiplayerGame, roomClient } from '@/multiplayer/roomStore';
@@ -125,10 +128,22 @@ function GuestBoard({ youId, room, reconnecting }: Omit<BoardProps, 'setId'>) {
       </View>
     );
   }
+  return <GuestPlay remote={remote} view={view} youId={youId} room={room} reconnecting={reconnecting} />;
+}
+
+/** Osobny komponent, bo lektor gościa potrzebuje już pierwszej migawki. */
+function GuestPlay({
+  remote,
+  view,
+  youId,
+  room,
+  reconnecting,
+}: Omit<BoardProps, 'setId'> & { remote: RemoteGame; view: PotatoView }) {
+  const { silenceHost } = useGuestNarrator(remote);
   const skins: SkinAssignment = skinsFromIds(remote.getSkinIds(), skinCatalog);
   return (
     <PotatoBoard
-      source={{ controls: remote, view, skins, meId: youId, isHost: false, silenceHost: NOOP, loading: READY, onFrameLoad: NOOP }}
+      source={{ controls: remote, view, skins, meId: youId, isHost: false, silenceHost, loading: READY, onFrameLoad: NOOP }}
       difficulty={difficultyOf(room.difficulty)}
       multiplayer
       categoryName={room.category}
